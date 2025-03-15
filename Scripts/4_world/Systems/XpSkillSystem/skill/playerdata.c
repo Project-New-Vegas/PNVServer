@@ -1,0 +1,379 @@
+// note: needs to be the same on the client
+class PnvServerSkillData
+{
+    int EnergyWeapons;
+    int Explosives;
+    int Guns;
+    int Lockpicking;
+    int Medicine;
+    int MeleeWeapons;
+    int Repair;
+    int Science;
+    int Survival;
+    int Unarmed;
+    int Sneak;
+    int Barter;
+    int skillPoints;
+}
+
+// note: needs to be the same on the client
+class PnvServerSpecialData
+{
+    int strength        = 5;
+    int perception      = 5;
+    int endurance       = 5;
+    int charisma        = 5;
+    int intelligence    = 5;
+    int agility         = 5;
+    int luck            = 5;
+    int specialPoints   = 5;
+}
+
+// note: needs to be the same on the client
+class PnvServerPlayerData
+{
+    string name;
+    int characterLevel = 1;
+    int playerXP;
+    ref PnvServerSkillData skills;
+    ref PnvServerSpecialData special;
+
+    void PnvServerPlayerData(string name)
+    {
+        this.name = name;
+        skills  = new PnvServerSkillData;
+        special = new PnvServerSpecialData;
+    }
+
+    void AddSkillPoints()
+    {
+        int baseSkillPoints = 10;
+        skills.skillPoints += baseSkillPoints + special.intelligence;
+    }
+
+    int GetSneakSkill()
+    {
+        return Math.Min(skills.Sneak + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetBarterSkill()
+    {
+        return Math.Min(skills.Barter + (2 * special.charisma) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetEnergyWeaponsSkill()
+    {
+        return Math.Min(skills.EnergyWeapons + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetExplosivesSkill()
+    {
+        return Math.Min(skills.Explosives + (2 * special.perception) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetGunsSkill()
+    {
+        return Math.Min(skills.Guns + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetLockpickingSkill()
+    {
+        return Math.Min(skills.Lockpicking + (2 * special.perception) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetMedicineSkill()
+    {
+        return Math.Min(skills.Medicine + (2 * special.intelligence) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetMeleeWeaponsSkill()
+    {
+        return Math.Min(skills.MeleeWeapons + (2 * special.strength) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetRepairSkill()
+    {
+        return Math.Min(skills.Repair + (2 * special.intelligence) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetScienceSkill()
+    {
+        return Math.Min(skills.Science + (2 * special.intelligence) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetSurvivalSkill()
+    {
+        return Math.Min(skills.Survival + (2 * special.endurance) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetUnarmedSkill()
+    {
+        return Math.Min(skills.Unarmed + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+    }
+}
+
+class PnvPlayerDataServer {
+    private static ref PnvPlayerDataServer m_Instance;
+    private ref map<string, ref PnvServerPlayerData> m_PlayerToPlayerData;
+
+    void PnvPlayerDataServer()
+    {
+        m_PlayerToPlayerData = new map<string, ref PnvServerPlayerData>();
+        
+        // make sure config folder structure exists
+        MakeDirectory(PNV_SERVER_CONFIG_FOLDER);
+        MakeDirectory(PNV_SERVER_PLAYER_DATA_FOLDER);
+    }
+
+    static ref PnvPlayerDataServer GetInstance()
+    {
+        if (m_Instance == null)
+        {
+            m_Instance = new PnvPlayerDataServer();
+        }
+        return m_Instance;
+    }
+
+    // player sent updated skill data from the ui
+    void UpdateSkillData(PlayerIdentity playerIdentity, PnvServerSkillData skillData)
+    {
+        string playerId = playerIdentity.GetId();
+        PnvServerPlayerData playerData = GetPlayerData(playerIdentity);
+        if (!playerData)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot updated skill data.Not data found for player: " + playerId);
+            return;
+        }
+        PnvServerSkillData currentSkillData = playerData.skills;
+
+        // validate
+        int sum = skillData.EnergyWeapons;
+            sum += skillData.Explosives;
+            sum += skillData.Guns;
+            sum += skillData.Lockpicking;
+            sum += skillData.Medicine;
+            sum += skillData.MeleeWeapons;
+            sum += skillData.Repair;
+            sum += skillData.Science;
+            sum += skillData.Survival;
+            sum += skillData.Unarmed;
+            sum += skillData.Sneak;
+            sum += skillData.Barter;
+        if (sum > currentSkillData.skillPoints)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot update skills. Sum changes is larger than remaining skillPoints. Player: " + playerId);
+            return;
+        }
+        if (sum == 0)
+        {
+            PnvServerSkillSystemLogger.Log("Nothing to be updated. This should not have been sent. Player: " + playerId);
+            return;
+        }
+
+        currentSkillData.EnergyWeapons += skillData.EnergyWeapons;
+        currentSkillData.Explosives += skillData.Explosives;
+        currentSkillData.Guns += skillData.Guns;
+        currentSkillData.Lockpicking += skillData.Lockpicking;
+        currentSkillData.Medicine += skillData.Medicine;
+        currentSkillData.MeleeWeapons += skillData.MeleeWeapons;
+        currentSkillData.Repair += skillData.Repair;
+        currentSkillData.Science += skillData.Science;
+        currentSkillData.Survival += skillData.Survival;
+        currentSkillData.Unarmed += skillData.Unarmed;
+        currentSkillData.Sneak += skillData.Sneak;
+        currentSkillData.Barter += skillData.Barter;
+
+        currentSkillData.skillPoints -= sum;
+
+        SavePlayerData(playerId, playerData);
+        PnvServerSkillSystemLogger.Log("Updated skills for player: " + playerId);
+        SendPlayerData(playerIdentity.GetPlayer());
+    }
+
+    // player sent updated special data from the ui
+    void UpdateSpecialData(PlayerIdentity playerIdentity, PnvServerSpecialData specialData)
+    {
+        string playerId = playerIdentity.GetId();
+        PnvServerPlayerData playerData = GetPlayerData(playerIdentity);
+        if (!playerData)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot updated special data. Not data found for player: " + playerId);
+            return;
+        }
+        PnvServerSpecialData currentSpecialData = playerData.special;
+
+        if (currentSpecialData.specialPoints == 0)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot updated special data. No special points to distribute for player: " + playerId);
+            return;
+        }
+
+        // validate
+        //  initial points and open stat points to distribute
+        int statPoints = currentSpecialData.strength;
+            statPoints += currentSpecialData.perception;
+            statPoints += currentSpecialData.endurance;
+            statPoints += currentSpecialData.charisma;
+            statPoints += currentSpecialData.intelligence;
+            statPoints += currentSpecialData.agility;
+            statPoints += currentSpecialData.luck;
+            statPoints += currentSpecialData.specialPoints;
+        //  selected player stats distribution
+        int toBeStatPoints = specialData.strength;
+            toBeStatPoints += specialData.perception;
+            toBeStatPoints += specialData.endurance;
+            toBeStatPoints += specialData.charisma;
+            toBeStatPoints += specialData.intelligence;
+            toBeStatPoints += specialData.agility;
+            toBeStatPoints += specialData.luck;
+        if (statPoints != toBeStatPoints)
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Stat selection is not valid. Initial points: %1, Selected points: %2, player: %3", statPoints, toBeStatPoints, playerId));
+            return;
+        }
+
+        currentSpecialData.strength = specialData.strength;
+        currentSpecialData.perception = specialData.perception;
+        currentSpecialData.endurance = specialData.endurance;
+        currentSpecialData.charisma = specialData.charisma;
+        currentSpecialData.intelligence = specialData.intelligence;
+        currentSpecialData.agility = specialData.agility;
+        currentSpecialData.luck = specialData.luck;
+        currentSpecialData.specialPoints = 0;
+
+        SavePlayerData(playerId, playerData);
+        PnvServerSkillSystemLogger.Log("Updated special stats for player: " + playerId);
+        SendPlayerData(playerIdentity.GetPlayer());
+    }
+
+    // the server registered an xp event for a player
+    void AddXP(PlayerBase player, int baseXP) {
+        string playerId = player.GetIdentity().GetId();
+        PnvServerPlayerData playerData = GetPlayerData(player.GetIdentity());
+        if (!playerData)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot add XP to player: " + playerId);
+            return;
+        }
+
+        int bonusXP = CalculateBonusXP(playerData.special.intelligence, baseXP);
+        playerData.playerXP += (baseXP + bonusXP);
+        CheckForLevelUp(playerData);
+        SavePlayerData(playerId, playerData);
+        PnvServerSkillSystemLogger.Log(string.Format("Added XP %1 and bonus %2 adding up to %3 to player: %4", baseXP, bonusXP, playerData.playerXP, playerId));
+        SendPlayerData(player);
+    }
+
+    private static int CalculateBonusXP(int intelligence, int baseXP)
+    {
+        // Bonus is 10% of base XP for every point of intelligence
+        int bonusMultiplier = intelligence;
+        if (bonusMultiplier > 0)
+        {
+            return (baseXP * bonusMultiplier) / 10;
+        }
+        else
+        {
+            return 0;
+        }
+    }
+
+    private void CheckForLevelUp(PnvServerPlayerData playerData)
+    {
+        int requiredXP = CalculateXPForLevel(playerData.characterLevel + 1);
+        while (playerData.playerXP >= requiredXP)
+        {
+            playerData.characterLevel++;
+            playerData.AddSkillPoints();
+            requiredXP = CalculateXPForLevel(playerData.characterLevel + 1);
+        }
+    }
+
+    // note: needs to be the same as the formula on the client
+    private static int CalculateXPForLevel(int level)
+    {
+        return (level * (level - 1) / 2) * 1000;
+    }
+
+    void ResetPlayerData(PlayerBase player)
+    {
+        PnvServerSkillSystemLogger.Log("Resetting player data of player: " + player.GetIdentity().GetId());
+        PnvServerPlayerData playerData = new PnvServerPlayerData(player.GetIdentity().GetName());
+        SavePlayerData(player.GetIdentity().GetId(), playerData);
+        SendPlayerData(player);
+    }
+
+    // send the current player data to a player - the player data on the client will be overridden
+    void SendPlayerData(PlayerBase player)
+    {
+        string playerId = player.GetIdentity().GetId();
+        PnvServerPlayerData playerData = GetPlayerData(player.GetIdentity());
+        if (!playerData)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot Send player data to player: " + playerId);
+            return;
+        }
+
+        auto playerDataParams = new Param1<PnvServerPlayerData>(playerData);
+        GetGame().RPCSingleParam(player, PNV_SERVER_PLAYER_DATA_TYPE, playerDataParams, true, player.GetIdentity());
+        PnvServerSkillSystemLogger.Log("Sent player data to player: " + playerId);
+    }
+
+    PnvServerPlayerData GetPlayerData(PlayerIdentity playerIdentity)
+    {
+        if (!m_PlayerToPlayerData.Contains(playerIdentity.GetId()))
+        {
+            LoadPlayerData(playerIdentity.GetId());
+        }
+
+        if (!m_PlayerToPlayerData.Contains(playerIdentity.GetId()))
+        {
+            PnvServerPlayerData newPlayerData = new PnvServerPlayerData(playerIdentity.GetName());
+            SavePlayerData(playerIdentity.GetId(), newPlayerData);
+        }
+
+        return m_PlayerToPlayerData.Get(playerIdentity.GetId());
+    }
+
+    private void LoadPlayerData(string playerId)
+    {
+        string filePath = string.Format("%1%2.json", PNV_SERVER_PLAYER_DATA_FOLDER, playerId);
+        PnvServerSkillSystemLogger.Log("Loading Player Data: " + filePath);
+
+        if (!FileExist(filePath))
+        {
+            PnvServerSkillSystemLogger.Log("File not found for player ID: " + playerId);
+            return;
+        }
+
+        PnvServerPlayerData playerData;
+        string error;
+        if (JsonFileLoader<PnvServerPlayerData>.LoadFile(filePath, playerData, error))
+        {
+            PnvServerSkillSystemLogger.Log("Data loaded for player ID: " + playerId);
+            m_PlayerToPlayerData.Set(playerId, playerData);
+        }
+        else
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Error loading data for player ID: %1, error: %2", playerId, error));
+        }
+    }
+
+    private void SavePlayerData(string playerId, PnvServerPlayerData playerData)
+    {
+        if (playerData)
+        {
+            m_PlayerToPlayerData.Set(playerId, playerData);
+            string filePath = string.Format("%1%2.json", PNV_SERVER_PLAYER_DATA_FOLDER, playerId);
+            string error;
+            if (JsonFileLoader<PnvServerPlayerData>.SaveFile(filePath, playerData, error))
+            {
+                PnvServerSkillSystemLogger.Log("Persisted data for player ID: " + playerId);
+            }
+            else
+            {
+                PnvServerSkillSystemLogger.Log(string.Format("Error saving data for player ID: %1, error: %2", playerId, error));
+            }
+        }
+    }
+}
