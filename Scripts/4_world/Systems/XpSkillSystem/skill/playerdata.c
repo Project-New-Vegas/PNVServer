@@ -145,6 +145,7 @@ class PnvPlayerDataServer {
             return;
         }
         PnvServerSkillData currentSkillData = playerData.skills;
+        PnvServerSpecialData currentSpecialData = playerData.special;
 
         // validate
         int sum = skillData.EnergyWeapons;
@@ -185,9 +186,19 @@ class PnvPlayerDataServer {
 
         currentSkillData.skillPoints -= sum;
 
+
         SavePlayerData(playerId, playerData);
         PnvServerSkillSystemLogger.Log("Updated skills for player: " + playerId);
         SendPlayerData(playerIdentity.GetPlayer());
+
+        //------------------------------------------------------------------//
+        PlayerBase cPlayer = PlayerBase.Cast(playerIdentity.GetPlayer());
+        if(cPlayer)
+        {
+            int lockPickSkillValue = Math.Min(currentSkillData.Lockpicking + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+            cPlayer.SetSkillPickLockPatchServer(lockPickSkillValue);
+        }
+        //------------------------------------------------------------------//
     }
 
     // player sent updated special data from the ui
@@ -376,4 +387,4 @@ class PnvPlayerDataServer {
             }
         }
     }
-}
+};
