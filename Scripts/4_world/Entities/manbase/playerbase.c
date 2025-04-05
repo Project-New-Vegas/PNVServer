@@ -17,6 +17,8 @@ modded class PlayerBase
       PnvServerSpecialData currentSpecialData = playerData.special;
       int fValue = Math.Min(currentSkillData.Lockpicking + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
       SetSkillPickLockPatchServer(fValue);
+      int eValue = Math.Min(currentSkillData.Explosives + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+      SetSkillExplosivesPatchServer(eValue);
     }
   }
 };

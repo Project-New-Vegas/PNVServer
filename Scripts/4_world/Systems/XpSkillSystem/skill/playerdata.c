@@ -197,6 +197,8 @@ class PnvPlayerDataServer {
         {
             int lockPickSkillValue = Math.Min(currentSkillData.Lockpicking + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
             cPlayer.SetSkillPickLockPatchServer(lockPickSkillValue);
+            int explosivesSkillValue = Math.Min(currentSkillData.Explosives + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+            cPlayer.SetSkillExplosivesPatchServer(explosivesSkillValue);
         }
         //------------------------------------------------------------------//
     }
