@@ -199,6 +199,8 @@ class PnvPlayerDataServer {
             cPlayer.SetSkillPickLockPatchServer(lockPickSkillValue);
             int explosivesSkillValue = Math.Min(currentSkillData.Explosives + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
             cPlayer.SetSkillExplosivesPatchServer(explosivesSkillValue);
+            int repairSkillValue = Math.Min(currentSkillData.Repair + (2 * currentSpecialData.intelligence) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+            cPlayer.SetSkillRepairPatchServer(repairSkillValue);
         }
         //------------------------------------------------------------------//
     }

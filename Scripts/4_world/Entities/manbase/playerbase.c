@@ -19,6 +19,8 @@ modded class PlayerBase
       SetSkillPickLockPatchServer(fValue);
       int eValue = Math.Min(currentSkillData.Explosives + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
       SetSkillExplosivesPatchServer(eValue);
+      int rValue = Math.Min(currentSkillData.Repair + (2 * currentSpecialData.intelligence) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+      SetSkillRepairPatchServer(rValue);
     }
   }
 };
