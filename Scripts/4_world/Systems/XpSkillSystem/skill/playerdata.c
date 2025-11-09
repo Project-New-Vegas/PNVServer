@@ -44,6 +44,7 @@ class PnvServerPlayerData
         skills  = new PnvServerSkillData;
         special = new PnvServerSpecialData;
     }
+    
 
     void AddSkillPoints()
     {
@@ -63,7 +64,7 @@ class PnvServerPlayerData
 
     int GetEnergyWeaponsSkill()
     {
-        return Math.Min(skills.EnergyWeapons + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+        return Math.Min(skills.EnergyWeapons + (2 * special.perception) + Math.Ceil(special.luck / 2.0), 100);
     }
 
     int GetExplosivesSkill()
@@ -108,7 +109,7 @@ class PnvServerPlayerData
 
     int GetUnarmedSkill()
     {
-        return Math.Min(skills.Unarmed + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+        return Math.Min(skills.Unarmed + (2 * special.endurance) + Math.Ceil(special.luck / 2.0), 100);
     }
 }
 
