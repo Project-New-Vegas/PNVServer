@@ -1,7 +1,7 @@
 // json data
 static string PNV_SERVER_CONFIG_FOLDER = "$profile:\\ProjectNewVegas\\XpSkillSystem\\";
 static string PNV_SERVER_CONFIG_FILE = "XpSkillSystem_V001.json";
-static string PNV_SERVER_PLAYER_DATA_FOLDER = string.Format("%1PlayerData\\", PNV_SERVER_CONFIG_FOLDER);
+static string PNV_SERVER_PLAYER_DATA_FOLDER = "$profile:ProjectNewVegas/XpSkillSystem/PlayerData/";
 
 // rpc types - needs to be sames an on client
 static int PNV_SERVER_PLAYER_DATA_TYPE = 1638955237;

@@ -335,6 +335,19 @@ class PnvPlayerDataServer {
         PnvServerSkillSystemLogger.Log("Sent player data to player: " + playerId);
     }
 
+    void SavePlayerDataOnDisconnect(PlayerBase player)
+    {
+        if (!player) return;
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity) return;
+        string playerId = identity.GetId();
+        if (m_PlayerToPlayerData.Contains(playerId))
+        {
+            PnvServerPlayerData playerData = m_PlayerToPlayerData.Get(playerId);
+            SavePlayerData(playerId, playerData);
+        }
+    }
+    
     PnvServerPlayerData GetPlayerData(PlayerIdentity playerIdentity)
     {
         if (!m_PlayerToPlayerData.Contains(playerIdentity.GetId()))

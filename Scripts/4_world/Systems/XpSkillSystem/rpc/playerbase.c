@@ -16,6 +16,7 @@ modded class PlayerBase
 
                 PnvServerSkillSystemLogger.Log("Received skill data from client: " + sender.GetId());
                 PnvPlayerDataServer.GetInstance().UpdateSkillData(sender, clientSkillParams.param1);
+                LoadPNVValues();
                 break;
             }
 			case PNV_SERVER_SPECIAL_DATA_UPDATE_TYPE:
@@ -28,6 +29,7 @@ modded class PlayerBase
 
                 PnvServerSkillSystemLogger.Log("Received special data from client: " + sender.GetId());
                 PnvPlayerDataServer.GetInstance().UpdateSpecialData(sender, clientSpecialParams.param1);
+                LoadPNVValues();
                 break;
             }
         }

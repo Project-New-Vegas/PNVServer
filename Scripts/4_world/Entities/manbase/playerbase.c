@@ -2,10 +2,9 @@ modded class PlayerBase
 {
   override void OnConnect()
   {
-          super.OnConnect();
-          if(GetGame().IsServer())
-            GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(LoadPNVValues, 5000, false);
-          
+    super.OnConnect();
+    if(GetGame().IsServer())
+      GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(LoadPNVValues, 5000, false);
   }
 
   void LoadPNVValues()
