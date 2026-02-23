@@ -118,6 +118,7 @@ modded class HealthRegenMdfr: ModifierBase
 	}
 }
 
+//Extra Health
 modded class PlayerBase
 {
     float m_EnduranceHealthPool = -1.0;

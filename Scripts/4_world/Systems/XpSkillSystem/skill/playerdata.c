@@ -13,6 +13,7 @@ class PnvServerSkillData
     int Unarmed;
     int Sneak;
     int Barter;
+    int Speech;
     int skillPoints;
 }
 
@@ -60,6 +61,11 @@ class PnvServerPlayerData
     int GetBarterSkill()
     {
         return Math.Min(skills.Barter + (2 * special.charisma) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
+    int GetSpeechSkill()
+    {
+        return Math.Min(skills.Speech + (2 * special.charisma) + Math.Ceil(special.luck / 2.0), 100);
     }
 
     int GetEnergyWeaponsSkill()
@@ -161,6 +167,7 @@ class PnvPlayerDataServer {
             sum += skillData.Unarmed;
             sum += skillData.Sneak;
             sum += skillData.Barter;
+            sum += skillData.Speech;
         if (sum > currentSkillData.skillPoints)
         {
             PnvServerSkillSystemLogger.Log("Cannot update skills. Sum changes is larger than remaining skillPoints. Player: " + playerId);
@@ -184,6 +191,7 @@ class PnvPlayerDataServer {
         currentSkillData.Unarmed += skillData.Unarmed;
         currentSkillData.Sneak += skillData.Sneak;
         currentSkillData.Barter += skillData.Barter;
+        currentSkillData.Speech += skillData.Speech;
 
         currentSkillData.skillPoints -= sum;
 
