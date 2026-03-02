@@ -280,6 +280,15 @@ class PnvPlayerDataServer {
             return;
         }
 
+        // respect the configured level cap: if the player is already at or above it,
+        // no additional XP should be granted and the function can exit early.
+        PnvServerConfigModel cfg = PnvServerConfig.GetConfig();
+        if (cfg.maxCharacterLevel > 0 && playerData.characterLevel >= cfg.maxCharacterLevel)
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Player %1 is at max level %2; XP ignored.", playerId, playerData.characterLevel));
+            return;
+        }
+
         int bonusXP = CalculateBonusXP(playerData.special.intelligence, baseXP);
         playerData.playerXP += (baseXP + bonusXP);
         CheckForLevelUp(playerData);
@@ -304,9 +313,15 @@ class PnvPlayerDataServer {
 
     private void CheckForLevelUp(PnvServerPlayerData playerData)
     {
+        PnvServerConfigModel cfg = PnvServerConfig.GetConfig();
+        int maxLevel = cfg.maxCharacterLevel;
         int requiredXP = CalculateXPForLevel(playerData.characterLevel + 1);
         while (playerData.playerXP >= requiredXP)
         {
+            // if a cap is configured and we've reached it, stop leveling
+            if (maxLevel > 0 && playerData.characterLevel >= maxLevel)
+                break;
+
             playerData.characterLevel++;
             playerData.AddSkillPoints();
             requiredXP = CalculateXPForLevel(playerData.characterLevel + 1);

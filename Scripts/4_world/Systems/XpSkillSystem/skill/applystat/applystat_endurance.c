@@ -119,7 +119,7 @@ modded class HealthRegenMdfr: ModifierBase
 }
 
 //Extra Health
-/*modded class PlayerBase
+modded class PlayerBase
 {
     float m_EnduranceHealthPool = -1.0;
     float m_LastDamageTime;
@@ -215,4 +215,3 @@ modded class HealthRegenMdfr: ModifierBase
         return false;
     }
 };
-*/
