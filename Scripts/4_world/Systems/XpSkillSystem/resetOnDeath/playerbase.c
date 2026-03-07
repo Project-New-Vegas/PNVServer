@@ -6,7 +6,11 @@ modded class PlayerBase
 
         if (GetGame().IsServer())
 		{
-            PnvPlayerDataServer.GetInstance().ResetPlayerData(this);
+            // check config flag before resetting player data
+            if (PnvServerConfig.GetConfig().resetOnDeathEnabled)
+            {
+                PnvPlayerDataServer.GetInstance().ResetPlayerData(this);
+            }
         }
     }
 }

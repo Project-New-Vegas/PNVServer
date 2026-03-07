@@ -15,6 +15,12 @@ class PnvServerConfigModel
     float maxExtraDamageMultiplierMelee = 5.0;
     //  gun - max recoild and sway reduction (i.e. for skill 100)
     float maxRecoilAndSwayReduction = 0.9;
+
+    // *** new options added by feature request ***
+    // if true the server will wipe a player's skill data when they die (resetOnDeath)
+    bool resetOnDeathEnabled = true;
+    // maximum level a character can reach; 0 means no cap (unlimited)
+    int maxCharacterLevel = 0;
 }
 
 class PnvServerConfig

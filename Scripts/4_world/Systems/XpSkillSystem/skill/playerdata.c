@@ -13,6 +13,7 @@ class PnvServerSkillData
     int Unarmed;
     int Sneak;
     int Barter;
+    int Speech;
     int skillPoints;
 }
 
@@ -44,6 +45,7 @@ class PnvServerPlayerData
         skills  = new PnvServerSkillData;
         special = new PnvServerSpecialData;
     }
+    
 
     void AddSkillPoints()
     {
@@ -61,9 +63,14 @@ class PnvServerPlayerData
         return Math.Min(skills.Barter + (2 * special.charisma) + Math.Ceil(special.luck / 2.0), 100);
     }
 
+    int GetSpeechSkill()
+    {
+        return Math.Min(skills.Speech + (2 * special.charisma) + Math.Ceil(special.luck / 2.0), 100);
+    }
+
     int GetEnergyWeaponsSkill()
     {
-        return Math.Min(skills.EnergyWeapons + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+        return Math.Min(skills.EnergyWeapons + (2 * special.perception) + Math.Ceil(special.luck / 2.0), 100);
     }
 
     int GetExplosivesSkill()
@@ -108,7 +115,7 @@ class PnvServerPlayerData
 
     int GetUnarmedSkill()
     {
-        return Math.Min(skills.Unarmed + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+        return Math.Min(skills.Unarmed + (2 * special.endurance) + Math.Ceil(special.luck / 2.0), 100);
     }
 }
 
@@ -145,6 +152,7 @@ class PnvPlayerDataServer {
             return;
         }
         PnvServerSkillData currentSkillData = playerData.skills;
+        PnvServerSpecialData currentSpecialData = playerData.special;
 
         // validate
         int sum = skillData.EnergyWeapons;
@@ -159,6 +167,7 @@ class PnvPlayerDataServer {
             sum += skillData.Unarmed;
             sum += skillData.Sneak;
             sum += skillData.Barter;
+            sum += skillData.Speech;
         if (sum > currentSkillData.skillPoints)
         {
             PnvServerSkillSystemLogger.Log("Cannot update skills. Sum changes is larger than remaining skillPoints. Player: " + playerId);
@@ -182,12 +191,27 @@ class PnvPlayerDataServer {
         currentSkillData.Unarmed += skillData.Unarmed;
         currentSkillData.Sneak += skillData.Sneak;
         currentSkillData.Barter += skillData.Barter;
+        currentSkillData.Speech += skillData.Speech;
 
         currentSkillData.skillPoints -= sum;
+
 
         SavePlayerData(playerId, playerData);
         PnvServerSkillSystemLogger.Log("Updated skills for player: " + playerId);
         SendPlayerData(playerIdentity.GetPlayer());
+
+        //------------------------------------------------------------------//
+        PlayerBase cPlayer = PlayerBase.Cast(playerIdentity.GetPlayer());
+        if(cPlayer)
+        {
+            int lockPickSkillValue = Math.Min(currentSkillData.Lockpicking + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+            cPlayer.SetSkillPickLockPatchServer(lockPickSkillValue);
+            int explosivesSkillValue = Math.Min(currentSkillData.Explosives + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+            cPlayer.SetSkillExplosivesPatchServer(explosivesSkillValue);
+            int repairSkillValue = Math.Min(currentSkillData.Repair + (2 * currentSpecialData.intelligence) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
+            cPlayer.SetSkillRepairPatchServer(repairSkillValue);
+        }
+        //------------------------------------------------------------------//
     }
 
     // player sent updated special data from the ui
@@ -256,6 +280,15 @@ class PnvPlayerDataServer {
             return;
         }
 
+        // respect the configured level cap: if the player is already at or above it,
+        // no additional XP should be granted and the function can exit early.
+        PnvServerConfigModel cfg = PnvServerConfig.GetConfig();
+        if (cfg.maxCharacterLevel > 0 && playerData.characterLevel >= cfg.maxCharacterLevel)
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Player %1 is at max level %2; XP ignored.", playerId, playerData.characterLevel));
+            return;
+        }
+
         int bonusXP = CalculateBonusXP(playerData.special.intelligence, baseXP);
         playerData.playerXP += (baseXP + bonusXP);
         CheckForLevelUp(playerData);
@@ -280,9 +313,15 @@ class PnvPlayerDataServer {
 
     private void CheckForLevelUp(PnvServerPlayerData playerData)
     {
+        PnvServerConfigModel cfg = PnvServerConfig.GetConfig();
+        int maxLevel = cfg.maxCharacterLevel;
         int requiredXP = CalculateXPForLevel(playerData.characterLevel + 1);
         while (playerData.playerXP >= requiredXP)
         {
+            // if a cap is configured and we've reached it, stop leveling
+            if (maxLevel > 0 && playerData.characterLevel >= maxLevel)
+                break;
+
             playerData.characterLevel++;
             playerData.AddSkillPoints();
             requiredXP = CalculateXPForLevel(playerData.characterLevel + 1);
@@ -319,6 +358,19 @@ class PnvPlayerDataServer {
         PnvServerSkillSystemLogger.Log("Sent player data to player: " + playerId);
     }
 
+    void SavePlayerDataOnDisconnect(PlayerBase player)
+    {
+        if (!player) return;
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity) return;
+        string playerId = identity.GetId();
+        if (m_PlayerToPlayerData.Contains(playerId))
+        {
+            PnvServerPlayerData playerData = m_PlayerToPlayerData.Get(playerId);
+            SavePlayerData(playerId, playerData);
+        }
+    }
+    
     PnvServerPlayerData GetPlayerData(PlayerIdentity playerIdentity)
     {
         if (!m_PlayerToPlayerData.Contains(playerIdentity.GetId()))
@@ -376,4 +428,4 @@ class PnvPlayerDataServer {
             }
         }
     }
-}
+};
