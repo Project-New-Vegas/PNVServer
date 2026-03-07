@@ -8,7 +8,7 @@ modded class RadTrigger
         return resistencePercent;
     }
 }
-/*
+
 //Healing speed
 modded class BloodRegenMdfr: ModifierBase
 {
@@ -215,4 +215,3 @@ modded class PlayerBase
         return false;
     }
 };
-*/
