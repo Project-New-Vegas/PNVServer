@@ -163,7 +163,9 @@ modded class PlayerBase
 
         if (m_EnduranceHealthPool >= maxPool && !m_PoolFullNotified)
         {
-            g_Game.ChatPlayer("Endurance health pool fully regenerated!");
+            ScriptRPC rpc = new ScriptRPC();
+            rpc.Write("Endurance health pool fully regenerated!");
+            rpc.Send(this, 900050, true, GetIdentity());
             m_PoolFullNotified = true;
         }
     }
@@ -209,7 +211,9 @@ modded class PlayerBase
 
         if (poolWasActive && m_EnduranceHealthPool <= 0.0)
         {
-            g_Game.ChatPlayer("Endurance health pool depleted!");
+            ScriptRPC rpc = new ScriptRPC();
+            rpc.Write("Endurance health pool depleted!");
+            rpc.Send(this, 900050, true, GetIdentity());
         }
 
         return false;

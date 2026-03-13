@@ -21,6 +21,8 @@ class PnvServerConfigModel
     bool resetOnDeathEnabled = true;
     // maximum level a character can reach; 0 means no cap (unlimited)
     int maxCharacterLevel = 0;
+    // if true, enables the perception skill system that alerts players to nearby dangers
+    bool perceptionEnabled = true;
 }
 
 class PnvServerConfig

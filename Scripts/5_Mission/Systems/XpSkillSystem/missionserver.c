@@ -25,7 +25,7 @@ modded class MissionServer
     override void OnClientReadyEvent(PlayerIdentity identity, PlayerBase player)
     {
         super.OnClientReadyEvent(identity, player);
-        if (player && identity && m_PnvAlerter)
+        if (player && identity && m_PnvAlerter && PnvServerConfig.GetConfig().perceptionEnabled)
         {
             m_PnvAlerter.StartFor(player, identity);
         }
