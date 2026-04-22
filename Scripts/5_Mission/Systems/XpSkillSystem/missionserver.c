@@ -5,7 +5,9 @@ modded class MissionServer
     void MissionServer()
     {
         // just load config at server start to make sure the json is generated (if not already done)
+        FalloutLockpicking.GetInstance();
         PnvServerConfig.GetConfig();
+        PnvPlayerDataServer.GetInstance();
         PnvServerSkillSystemLogger.Log("Loaded config.");
 
         //New
