@@ -4,7 +4,7 @@ modded class RadTrigger
     override float GetResistencePercent(PlayerIdentity playerIdentity)
     {
         PnvServerPlayerData playerData = PnvPlayerDataServer.GetInstance().GetPlayerData(playerIdentity); 
-        int resistencePercent = (playerData.special.endurance - 1 )* 4;
+        int resistencePercent = (playerData.special.endurance - 1 ) * 4;
         return resistencePercent;
     }
 }
@@ -121,100 +121,60 @@ modded class HealthRegenMdfr: ModifierBase
 //Extra Health
 modded class PlayerBase
 {
-    float m_EnduranceHealthPool = -1.0;
-    float m_LastDamageTime;
-    bool m_PoolFullNotified;
-
-    override void EOnFrame(IEntity other, float timeSlice)
-    {
-        super.EOnFrame(other, timeSlice);
-
-        if (!GetIdentity())
-            return;
-
-        float endurance = PnvPlayerDataServer.GetInstance().GetPlayerData(GetIdentity()).special.endurance;
-        endurance = Math.Clamp(endurance, 0.0, 10.0);
-
-        float maxPool = endurance * 20.0;
-
-        if (m_EnduranceHealthPool < 0.0)
-        {
-            m_EnduranceHealthPool = maxPool;
-            m_PoolFullNotified = true;
-            return;
-        }
-
-        if (m_EnduranceHealthPool > maxPool)
-        {
-            m_EnduranceHealthPool = maxPool;
-        }
-
-        float currentTime = GetGame().GetTime();
-        float regenDelayMs = 60000.0;
-        float regenRatePerSecond = 5.0;
-
-        if (currentTime - m_LastDamageTime < regenDelayMs)
-            return;
-
-        if (m_EnduranceHealthPool >= maxPool)
-            return;
-
-        m_EnduranceHealthPool = Math.Min(m_EnduranceHealthPool + regenRatePerSecond * timeSlice, maxPool);
-
-        if (m_EnduranceHealthPool >= maxPool && !m_PoolFullNotified)
-        {
-            ScriptRPC rpc = new ScriptRPC();
-            rpc.Write("Endurance health pool fully regenerated!");
-            rpc.Send(this, 900050, true, GetIdentity());
-            m_PoolFullNotified = true;
-        }
-    }
+    bool m_ProcessingReducedDamage;
 
     override bool EEOnDamageCalculated(TotalDamageResult damageResult, int damageType, EntityAI source, int component, string dmgZone, string ammo, vector modelPos, float speedCoef)
     {
+        // Server authoritative
+        if (!GetGame().IsServer())
+        {
+            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
+        }
+
+        // Prevent recursive damage scaling
+        if (m_ProcessingReducedDamage)
+        {
+            m_ProcessingReducedDamage = false;
+
+            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
+        }
+
         if (!super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef))
+        {
             return false;
+        }
+
+        auto data = PnvPlayerDataServer.GetInstance().GetPlayerData(GetIdentity());
+        if (!data)
+        {
+            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
+        }
 
         float incomingDamage = damageResult.GetDamage("GlobalHealth", "Health");
 
         if (incomingDamage <= 0.0)
             return false;
 
-        m_LastDamageTime = GetGame().GetTime();
-        m_PoolFullNotified = false;
+        float endurance = data.special.endurance;
+        endurance = Math.Clamp(endurance, 0.0, 10.0);
 
-        float remainingDamage = incomingDamage;
-        float absorbedDamage = 0.0;
+        // 100 → 300 effective HP scaling
+        float effectiveHP = 100.0 + (endurance * 20.0);
 
-        bool poolWasActive = m_EnduranceHealthPool > 0.0;
+        float damageMultiplier = 100.0 / effectiveHP;
 
-        if (m_EnduranceHealthPool > 0.0)
+        float reducedDamage = incomingDamage * damageMultiplier;
+
+        // No reduction needed
+        if (Math.AbsFloat(reducedDamage - incomingDamage) < 0.01)
         {
-            if (remainingDamage <= m_EnduranceHealthPool)
-            {
-                absorbedDamage = remainingDamage;
-                m_EnduranceHealthPool = m_EnduranceHealthPool - remainingDamage;
-                remainingDamage = 0.0;
-            }
-            else
-            {
-                absorbedDamage = m_EnduranceHealthPool;
-                remainingDamage = remainingDamage - m_EnduranceHealthPool;
-                m_EnduranceHealthPool = 0.0;
-            }
+            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
         }
 
-        if (remainingDamage > 0.0)
-        {
-            AddHealth("", "Health", -remainingDamage);
-        }
+        // Re-apply reduced damage once
+        m_ProcessingReducedDamage = true;
 
-        if (poolWasActive && m_EnduranceHealthPool <= 0.0)
-        {
-            ScriptRPC rpc = new ScriptRPC();
-            rpc.Write("Endurance health pool depleted!");
-            rpc.Send(this, 900050, true, GetIdentity());
-        }
+        ProcessDirectDamage(damageType, source, dmgZone, ammo, modelPos, -reducedDamage);
 
         return false;
     }
