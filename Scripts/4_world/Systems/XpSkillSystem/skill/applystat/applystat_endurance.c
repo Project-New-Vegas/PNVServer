@@ -3,7 +3,13 @@ modded class RadTrigger
 {
     override float GetResistencePercent(PlayerIdentity playerIdentity)
     {
-        PnvServerPlayerData playerData = PnvPlayerDataServer.GetInstance().GetPlayerData(playerIdentity); 
+        if (!playerIdentity)
+            return 0;
+
+        PnvServerPlayerData playerData = PnvPlayerDataServer.GetInstance().GetPlayerData(playerIdentity);
+        if (!playerData)
+            return 0;
+
         int resistencePercent = (playerData.special.endurance - 1 ) * 4;
         return resistencePercent;
     }
@@ -15,7 +21,16 @@ modded class BloodRegenMdfr: ModifierBase
 	override void OnTick(PlayerBase player, float deltaT)
 	{
 		PlayerIdentity playerIdentity = player.GetIdentity();
-		int endurance = PnvPlayerDataServer.GetInstance().GetPlayerData(playerIdentity).special.endurance;
+		PnvServerPlayerData data;
+		if (playerIdentity)
+			data = PnvPlayerDataServer.GetInstance().GetPlayerData(playerIdentity);
+		if (!data)
+		{
+			// identity/data gone (e.g. mid-disconnect) - fall back to vanilla regen
+			super.OnTick(player, deltaT);
+			return;
+		}
+		int endurance = data.special.endurance;
 
 		if(endurance >= 9)
 		{
@@ -56,7 +71,16 @@ modded class HealthRegenMdfr: ModifierBase
 		if(player.IsAlive())
 		{
 			PlayerIdentity playerIdentity = player.GetIdentity();
-			int endurance = PnvPlayerDataServer.GetInstance().GetPlayerData(playerIdentity).special.endurance;
+			PnvServerPlayerData data;
+			if (playerIdentity)
+				data = PnvPlayerDataServer.GetInstance().GetPlayerData(playerIdentity);
+			if (!data)
+			{
+				// identity/data gone (e.g. mid-disconnect) - fall back to vanilla regen
+				super.OnTick(player, deltaT);
+				return;
+			}
+			int endurance = data.special.endurance;
 
 			if(endurance >= 9)
 			{

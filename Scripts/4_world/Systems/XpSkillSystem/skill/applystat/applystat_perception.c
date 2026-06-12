@@ -40,16 +40,22 @@ class PNV_PerceptionAlerter
 
     void ScanLoop(PlayerBase player, PlayerIdentity id)
     {
-        if (!player || !player.IsAlive())
+        if (!player || !id || !player.IsAlive())
         {
-            StopFor(id);
+            // player gone / identity lost - stop the repeating scan and clean up
+            GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).Remove(ScanLoop);
+            if (id)
+                m_ActiveScans.Remove(id.GetId());
             return;
         }
 
         string key = id.GetId();
         if (!m_ActiveScans.Contains(key)) return; // stopped manually or disconnected
 
-        int per = PnvPlayerDataServer.GetInstance().GetPlayerData(id).special.perception;
+        PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(id);
+        if (!data) return; // data not loaded (e.g. mid-disconnect) - skip this tick
+
+        int per = data.special.perception;
         per = Math.Clamp(per, 1, 10);
 
         float radius = PerceptionToRadiusMeters(per);

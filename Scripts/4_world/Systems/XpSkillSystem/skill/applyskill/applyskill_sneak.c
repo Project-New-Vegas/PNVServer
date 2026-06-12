@@ -12,11 +12,10 @@
 // Effective Sneak = Sneak + 2*Agility + ceil(Luck/2), capped at 100
 // (PnvServerPlayerData.GetSneakSkill()), so Agility and Luck feed in too.
 //
-// Speed gating (decided design): the skill bonus only applies while the
-// player moves at walk pace or slower (idle / walk, in ANY stance).
-// Running, sprinting and crouch-running get no skill bonus - just
-// vanilla detection. Stance still feeds the vanilla coefficients
-// underneath; the Sneak reduction stacks on top of them.
+// Speed gating: the Sneak bonus (both vision and noise) applies at any
+// speed EXCEPT sprint (idle / walk / jog / crouch-run). Sprinting gets no
+// bonus - vanilla detection only. Stance still feeds the vanilla
+// coefficients underneath; the Sneak reduction stacks on top of them.
 // =============================================================
 
 class PnvSneakConfig
@@ -28,29 +27,32 @@ class PnvSneakConfig
     // Max fraction footstep/movement noise strength is reduced at Sneak 100.
     static const float MAX_NOISE_REDUCTION  = 0.5;
 
-    // True if the player's current movement speed qualifies for the sneak bonus
-    // (idle or walk, any stance). Run / sprint / crouch-run do not qualify.
-    static bool IsStealthSpeed(PlayerBase player)
+    // Sneak bonus speeds: anything except sprint.
+    static bool IsStealthSpeed(int moveIdx)
+    {
+        return moveIdx != DayZPlayerConstants.MOVEMENTIDX_SPRINT;
+    }
+
+    static int GetMoveIdx(PlayerBase player)
     {
         HumanMovementState state = new HumanMovementState();
         player.GetMovementState(state);
-
-        return state.m_iMovement == DayZPlayerConstants.MOVEMENTIDX_IDLE || state.m_iMovement == DayZPlayerConstants.MOVEMENTIDX_WALK;
+        return state.m_iMovement;
     }
 
-    // Returns a multiplier in (0..1]. 1.0 = no reduction, lower = stealthier.
+    // Gated sneak reduction multiplier. 1.0 = no reduction, lower = stealthier.
     // Reaches (1 - maxReduction) at effective Sneak 100. Returns 1.0 (no effect)
-    // when the player has no identity/data or is moving too fast to sneak.
-    static float GetStealthMultiplier(PlayerBase player, float maxReduction)
+    // when the player has no identity/data or is sprinting.
+    static float GetGatedMultiplier(PlayerBase player, float maxReduction)
     {
         if (!player)
             return 1.0;
 
-        PlayerIdentity identity = player.GetIdentity();
-        if (!identity)
+        if (!IsStealthSpeed(GetMoveIdx(player)))
             return 1.0;
 
-        if (!IsStealthSpeed(player))
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity)
             return 1.0;
 
         PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(identity);
@@ -64,9 +66,8 @@ class PnvSneakConfig
 }
 
 // -------------------------------------------------------------
-// 1 + 2) Vision reduction + speed gating
+// 1 + 2) Vision reduction + speed gating  (covers infected and animals)
 //   Lowers the max vision range modifier the AI uses for this player.
-//   Covers infected and animals alike (both query this callback).
 //   The callback is created server-side only (PlayerBase sets it on
 //   INSTANCETYPE_SERVER), so this never runs on the client.
 // -------------------------------------------------------------
@@ -74,8 +75,7 @@ modded class AITargetCallbacksPlayer
 {
     // Our own player reference. The vanilla m_Player is private and is not
     // visible from a modded subclass, so we capture it ourselves. The base
-    // constructor still runs first (initializing m_Player etc.); this modded
-    // constructor runs afterwards with the same argument.
+    // constructor still runs first; this modded one runs afterwards.
     protected PlayerBase m_PnvSneakPlayer;
 
     void AITargetCallbacksPlayer(PlayerBase pPlayer)
@@ -86,7 +86,7 @@ modded class AITargetCallbacksPlayer
     override float GetMaxVisionRangeModifier(EntityAI pApplicant)
     {
         float mod = super.GetMaxVisionRangeModifier(pApplicant);
-        mod *= PnvSneakConfig.GetStealthMultiplier(m_PnvSneakPlayer, PnvSneakConfig.MAX_VISION_REDUCTION);
+        mod *= PnvSneakConfig.GetGatedMultiplier(m_PnvSneakPlayer, PnvSneakConfig.MAX_VISION_REDUCTION);
         return mod;
     }
 }
@@ -103,7 +103,7 @@ modded class PlayerBase
     override void AddNoise(NoiseParams noisePar, float noiseMultiplier = 1.0)
     {
         if (GetGame().IsServer())
-            noiseMultiplier *= PnvSneakConfig.GetStealthMultiplier(this, PnvSneakConfig.MAX_NOISE_REDUCTION);
+            noiseMultiplier *= PnvSneakConfig.GetGatedMultiplier(this, PnvSneakConfig.MAX_NOISE_REDUCTION);
 
         super.AddNoise(noisePar, noiseMultiplier);
     }
