@@ -2,6 +2,63 @@ class RadiationZone
 {
 	protected static ref RadiationZone Instance;
 	ref array<RadTrigger> RadTriggers = new array<RadTrigger>;
+	ref array<ref array<RadExternalParticle>> ExternalEFXArray = new array<ref array<RadExternalParticle>>();
+
+	void CreateCircumferenceParticles(vector center, float radiusP)
+	{
+		vector centerPosition = center;
+		float radius = radiusP;
+		RadExternalParticle part;
+		float xMODULED, zMODULED, yMODULED;
+		vector particlePosition;
+
+		int totalParticleCount;
+		if (radius <= 50)
+			totalParticleCount = Math.Max(40, Math.Round(radius * 1.2));
+		else if (radius <= 200)
+			totalParticleCount = Math.Max(80, Math.Round(60 + (radius - 50) * 0.8));
+		else if (radius <= 500)
+			totalParticleCount = Math.Max(220, Math.Round(200 + (radius - 200) * 0.6));
+		else
+			totalParticleCount = Math.Max(400, Math.Min(600, Math.Round(380 + (radius - 500) * 0.3)));
+
+		ref array<RadExternalParticle> localArray = new array<RadExternalParticle>();
+
+		int borderParticles = Math.Round(totalParticleCount * 0.4);
+		int areaParticles = totalParticleCount - borderParticles;
+
+		if (borderParticles > 0)
+		{
+			float angleStep = 360.0 / borderParticles;
+			for (int i = 0; i < borderParticles; i++)
+			{
+				float currentAngle = Math.DEG2RAD * (angleStep * i);
+				xMODULED = centerPosition[0] + radius * Math.Cos(currentAngle);
+				zMODULED = centerPosition[2] + radius * Math.Sin(currentAngle);
+				yMODULED = GetGame().SurfaceY(xMODULED, zMODULED);
+
+				particlePosition = Vector(xMODULED, yMODULED, zMODULED);
+				part = RadExternalParticle.Cast(GetGame().CreateObjectEx("RadExternalParticle", particlePosition, ECE_NOPERSISTENCY_WORLD));
+				localArray.Insert(part);
+			}
+		}
+
+		for (int j = 0; j < areaParticles; j++)
+		{
+			float randomRadius = radius * Math.Sqrt(Math.RandomFloat01());
+			float randomAngle = Math.RandomFloat01() * 360.0 * Math.DEG2RAD;
+
+			xMODULED = centerPosition[0] + randomRadius * Math.Cos(randomAngle);
+			zMODULED = centerPosition[2] + randomRadius * Math.Sin(randomAngle);
+			yMODULED = GetGame().SurfaceY(xMODULED, zMODULED);
+
+			particlePosition = Vector(xMODULED, yMODULED, zMODULED);
+			part = RadExternalParticle.Cast(GetGame().CreateObjectEx("RadExternalParticle", particlePosition, ECE_NOPERSISTENCY_WORLD));
+			localArray.Insert(part);
+		}
+
+		ExternalEFXArray.Insert( localArray );
+	}
 	
 	
 	static RadiationZone GetInstance()
@@ -78,7 +135,7 @@ class RadiationZone
 					if(config.m_RadiationTrigger.Get(i).cleanable == true)
 					{
 						radWaste = PNV_RadOre.Cast( GetGame().CreateObjectEx( "PNV_RadOre", pos.ToVector(), ECE_NOPERSISTENCY_WORLD ) ); 
-						radWaste.associatedRadZone = i;
+						radWaste.SetAssoZone(i);
 						Print("Rad Associato:  "+ radWaste.associatedRadZone );
 					}
 
@@ -116,7 +173,15 @@ class RadiationZone
 					//-----------------------------------------------//
 					//---------------------------------//
 			
-					RadTriggers.Insert(trigger);	
+					if(GetNYRadConfig().enableParticlesRadZones)
+					{
+						float particleRadius = radius;	// Enforce Script has no ternary operator
+						if(radius == 0)
+							particleRadius = final;
+						CreateCircumferenceParticles(pos.ToVector(), particleRadius);
+					}
+
+					RadTriggers.Insert(trigger);
 					Print("Radiation Zone % :  "+ trigger.GetTriggerName() + " at " + pos );
 					Print("Radiation Zone % QTY:  "+ trigger.GetRadiationQty() );
 
@@ -130,7 +195,7 @@ class RadiationZone
 					if(config.m_RadiationTrigger.Get(i).cleanable == true)
 					{
 						radWaste = PNV_RadOre.Cast( GetGame().CreateObjectEx( "PNV_RadOre", pos.ToVector(), ECE_NOPERSISTENCY_WORLD ) );   // togliere on surface e lasciare libero
-						radWaste.associatedRadZone = i;
+						radWaste.SetAssoZone(i);
 						Print("Rad Associato:  "+ radWaste.associatedRadZone );
 					}
 
@@ -170,7 +235,15 @@ class RadiationZone
 					
 					
 
-					RadTriggers.Insert(trigger);	
+					if(GetNYRadConfig().enableParticlesRadZones)
+					{
+						float particleRadius2 = radius;	// Enforce Script has no ternary operator
+						if(radius == 0)
+							particleRadius2 = final;
+						CreateCircumferenceParticles(pos.ToVector(), particleRadius2);
+					}
+
+					RadTriggers.Insert(trigger);
 					Print("Radiation Zone 100 :  "+ trigger.GetTriggerName() + " at " + pos );
 					Print("Radiation Zone 100% QTY:  "+ trigger.GetRadiationQty() );
 			}

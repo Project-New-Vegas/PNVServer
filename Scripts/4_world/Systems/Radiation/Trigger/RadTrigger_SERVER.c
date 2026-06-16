@@ -42,7 +42,8 @@ modded class RadTrigger extends Trigger
 				PlayerBase playerInsider = PlayerBase.Cast( insider.GetObject() );
 
 				if( playerInsider && !playerInsider.GetIsInRadTrigger() )
-					playerInsider.SetIsInRadTriggerServer(true);				 
+					playerInsider.SetIsInRadTriggerServer(true);
+					playerInsider.SetMaxRadTrigger(GetRadiationQty());				 
  			}	
 		}
 
@@ -520,15 +521,15 @@ modded class RadTrigger extends Trigger
 					}
 					else if( vestito.GetHealthLevel() == 1)
 					{
-						protezione = listaValoreProtezioni.Get(i) * GetNYRadConfig().wornProtection;
+						protezione = listaValoreProtezioni.Get(i) * GetNYRadConfig().wornProtection/100;
 					}
 					else if( vestito.GetHealthLevel() == 2)
 					{
-						protezione = listaValoreProtezioni.Get(i) * GetNYRadConfig().damagedProtection;
+						protezione = listaValoreProtezioni.Get(i) * GetNYRadConfig().damagedProtection/100;
 					}
 					else if( vestito.GetHealthLevel() == 3)
 					{
-						protezione = listaValoreProtezioni.Get(i) * GetNYRadConfig().badlyDamagedProtection;
+						protezione = listaValoreProtezioni.Get(i) * GetNYRadConfig().badlyDamagedProtection/100;
 					}
 					else if( vestito.GetHealthLevel() == 4)
 					{

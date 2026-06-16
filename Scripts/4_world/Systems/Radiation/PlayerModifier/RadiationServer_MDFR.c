@@ -9,8 +9,13 @@ modded class NY_RadiationMdfr extends ModifierBase
 		//DIEOFF
 		if(GetNYRadConfig().enableDieOff == true)
 		{
-			if(player.GetRadHandler().GetRadStat().Get() > 0)	
-				player.GetRadHandler().GetRadStat().Add( -GetNYRadConfig().radAgentDieOffSpeedPerSEC);	
+			if(    (GetNYRadConfig().radAgentDieOffSpeedPerSEC > 0 && player.GetRadHandler().GetRadStat().Get() > 0)    ||    (GetNYRadConfig().radAgentDieOffSpeedPerSEC < 0 && player.GetRadHandler().GetRadStat().Get() < 9999)    )
+				{
+					player.GetRadHandler().GetRadStat().Add( -GetNYRadConfig().radAgentDieOffSpeedPerSEC);
+
+					if(player.GetTakenRad() == 0 && GetNYRadConfig().radAgentDieOffSpeedPerSEC < 0)
+						player.SetTakenRadServer(-GetNYRadConfig().radAgentDieOffSpeedPerSEC);
+				}
 		}
 		//----------------------------------//
 
@@ -58,7 +63,7 @@ modded class NY_RadiationMdfr extends ModifierBase
 						m_Time1 = 0;
 						m_NextEvent1 = Math.RandomFloatInclusive( GetNYRadConfig().stage1MinThreshold, GetNYRadConfig().stage1MaxThreshold );
 
-						if(Math.RandomFloat01() <= GetNYRadConfig().coughChancePerTickStage1)
+						if(Math.RandomFloat01() <= GetNYRadConfig().coughChancePerTickStage1/100)
 						{
 							player.GetSymptomManager().QueueUpPrimarySymptom(SymptomIDs.SYMPTOM_COUGH);
 							player.AddHealth( "", "Blood", -GetNYRadConfig().bloodLossCoughStage1 );
@@ -76,7 +81,7 @@ modded class NY_RadiationMdfr extends ModifierBase
 						m_Time2 = 0;
  						m_NextEvent2 = Math.RandomFloatInclusive( GetNYRadConfig().stage2MinThreshold, GetNYRadConfig().stage2MaxThreshold );
 
-						if(Math.RandomFloat01() <= GetNYRadConfig().vomitChancePerTickStage2)
+						if(Math.RandomFloat01() <= GetNYRadConfig().vomitChancePerTickStage2/100)
 						{
 							SymptomBase symptom = player.GetSymptomManager().QueueUpPrimarySymptom( SymptomIDs.SYMPTOM_VOMIT );
 
@@ -99,14 +104,14 @@ modded class NY_RadiationMdfr extends ModifierBase
 						m_Time3 = 0;
 						m_NextEvent3 = Math.RandomFloatInclusive( GetNYRadConfig().stage3MinThreshold, GetNYRadConfig().stage3MaxThreshold );
 
-						if(Math.RandomFloat01() <= GetNYRadConfig().bleedCutChancePerTickStage3)
+						if(Math.RandomFloat01() <= GetNYRadConfig().bleedCutChancePerTickStage3/100)
 						player.GetBleedingManagerServer().AttemptAddBleedingSource(Math.RandomInt(0, 100));
 					}
 				}
 
 
 				// HP LOSS
-				if(  player.GetRadHandler().GetRadStat().Get() >= GetNYRadConfig().stage3Threshold  )
+				if(  player.GetRadHandler().GetRadStat().Get() >= GetNYRadConfig().stage4Threshold  )
 				{
 
 					m_Time4 += deltaT;
@@ -115,7 +120,7 @@ modded class NY_RadiationMdfr extends ModifierBase
 						m_Time4 = 0;
 						m_NextEvent4 = Math.RandomFloatInclusive( GetNYRadConfig().stage4MinThreshold, GetNYRadConfig().stage4MaxThreshold );
 
-						if(Math.RandomFloat01() <= GetNYRadConfig().hpLossChancePerTickStage4 )
+						if(Math.RandomFloat01() <= GetNYRadConfig().hpLossChancePerTickStage4/100 )
 							player.AddHealth( "", "Health", -GetNYRadConfig().hpLossQtyPerTick );
 					}
 				}

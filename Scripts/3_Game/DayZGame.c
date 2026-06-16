@@ -25,4 +25,29 @@ modded class DayZGame
     {
 		return m_NyClothConfig;
     }
+
+	//--------BOMBING (Phase 4)-----------//
+	protected ref BombingTriggerConfig m_NyRadConfigBomb;
+	bool m_EventoBombing = false;
+	ref array<vector> arrayBOMBINGLocations = new array<vector>;
+
+	void SetNYBombingConfig(BombingTriggerConfig config)
+	{
+		m_NyRadConfigBomb = config;
+	}
+
+	BombingTriggerConfig GetNYBombingConfig()
+	{
+		return m_NyRadConfigBomb;
+	}
+
+	void SetBombingEvent(bool state)
+	{
+		m_EventoBombing = state;
+	}
+
+	bool GetBombingEvent()
+	{
+		return m_EventoBombing;
+	}
 };
