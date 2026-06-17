@@ -30,14 +30,12 @@ modded class TransmitterBase
 			if( !pippone )
 				return;
 
-			Print("[RADIO] EffettoRadio tick: hasEM=" + (this.GetCompEM() != null) + " working=" + (this.GetCompEM() && this.GetCompEM().IsWorking()));	// TEMP debug
 			if( this.GetCompEM() && this.GetCompEM().IsWorking() )
 			{
 				if(!checkBombRadio)
 				{
 					checkBombRadio = true;
 					pippone.SetAbleToReceiveBombingMessageServer(true);
-					Print("[RADIO] working radio detected -> bombing advice ENABLED for player");	// TEMP debug
 				}
 			}
 			else
