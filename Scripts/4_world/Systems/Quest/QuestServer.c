@@ -444,12 +444,124 @@ class QuestServer
         return true;
     }
 
+    static bool ObjectiveHasItemReq(QuestObjectiveJson o)
+    {
+        for (int i = 0; i < o.requirements.Count(); i++)
+        {
+            if (o.requirements.Get(i) && o.requirements.Get(i).type == QUEST_REQ_ITEM)
+                return true;
+        }
+        return false;
+    }
+
+    // At quest hand-in: settle every completed objective that gathered items. The
+    // reward is only paid if the player STILL holds all required items; items flagged
+    // consume=1 are then removed ("delivered"), consume=0 items are kept ("found").
+    static void SettleItemObjectivesAtHandIn(PlayerBase player, string uid, QuestDefJson def, QuestProgressJson prog)
+    {
+        for (int oi = 0; oi < def.objectives.Count(); oi++)
+        {
+            QuestObjectiveJson o = def.objectives.Get(oi);
+            if (!IsObjectiveCompleted(prog, o.index) || !ObjectiveHasItemReq(o))
+                continue;
+
+            // Require all item requirements to still be present to pay out.
+            bool allPresent = true;
+            for (int r = 0; r < o.requirements.Count(); r++)
+            {
+                QuestRequirementJson rq = o.requirements.Get(r);
+                if (rq && rq.type == QUEST_REQ_ITEM && TradeMerchantState.CountPlayerItems(player, rq.target) < rq.count)
+                {
+                    allPresent = false;
+                    break;
+                }
+            }
+            if (!allPresent)
+                continue;   // didn't bring the items - no reward, nothing removed
+
+            for (int c = 0; c < o.requirements.Count(); c++)
+            {
+                QuestRequirementJson cq = o.requirements.Get(c);
+                if (cq && cq.type == QUEST_REQ_ITEM && cq.consume != 0 && cq.count > 0)
+                    TradeMerchantState.RemovePlayerItems(player, cq.target, cq.count);
+            }
+            GrantRewards(player, uid, o.rewards);
+        }
+    }
+
+    static bool AllItemReqsHeld(PlayerBase player, QuestObjectiveJson o)
+    {
+        for (int i = 0; i < o.requirements.Count(); i++)
+        {
+            QuestRequirementJson req = o.requirements.Get(i);
+            if (req && req.type == QUEST_REQ_ITEM && TradeMerchantState.CountPlayerItems(player, req.target) < req.count)
+                return false;
+        }
+        return true;
+    }
+
+    static void UncompleteObjective(QuestProgressJson prog, int objIndex)
+    {
+        int idx = prog.completedObjectives.Find(objIndex);
+        if (idx >= 0)
+            prog.completedObjectives.RemoveOrdered(idx);
+    }
+
+    // At a hand-in attempt, any completed item objective whose items the player no
+    // longer holds reverts to incomplete. A mandatory deliver objective then blocks
+    // the quest from completing (until the items are re-acquired); an optional one
+    // simply won't pay. Returns true if anything reverted.
+    static bool RevertUnbackedItemObjectives(PlayerBase player, QuestDefJson def, QuestProgressJson prog)
+    {
+        bool reverted = false;
+        for (int i = 0; i < def.objectives.Count(); i++)
+        {
+            QuestObjectiveJson o = def.objectives.Get(i);
+            if (!IsObjectiveCompleted(prog, o.index) || !ObjectiveHasItemReq(o))
+                continue;
+            if (!AllItemReqsHeld(player, o))
+            {
+                UncompleteObjective(prog, o.index);
+                reverted = true;
+            }
+        }
+        return reverted;
+    }
+
+    // Client reports that a completed item objective's items are gone. Re-verify
+    // authoritatively and, if truly missing, revert the objective to incomplete (and
+    // push the updated view) - so a dropped deliverable un-completes live, not just at
+    // hand-in. Skips quests already finished.
+    static void RevertObjectiveIfUnbacked(PlayerBase player, PlayerIdentity identity, string uid, string questId, int objIndex)
+    {
+        QuestDefJson def = GetDef(questId);
+        if (!def)
+            return;
+        QuestPlayerStateJson st = GetPlayerState(uid, false);
+        if (!st)
+            return;
+        QuestProgressJson prog = GetProgress(st, questId, false);
+        if (!prog || prog.completed != 0)
+            return;
+        QuestObjectiveJson o = ObjectiveById(def, objIndex);
+        if (!o || !ObjectiveHasItemReq(o) || !IsObjectiveCompleted(prog, objIndex))
+            return;
+        if (AllItemReqsHeld(player, o))
+            return;   // still held - server is authoritative, no revert
+        UncompleteObjective(prog, objIndex);
+        SavePlayer(uid);
+        SendView(identity, uid);
+    }
+
     static void CompleteObjectiveInternal(PlayerBase player, PlayerIdentity identity, string uid, QuestDefJson def, QuestProgressJson prog, QuestObjectiveJson o)
     {
         if (IsObjectiveCompleted(prog, o.index))
             return;
         MarkObjectiveCompleted(prog, o.index);
-        GrantRewards(player, uid, o.rewards);
+        // Non-item objectives pay immediately; item objectives' rewards (and item
+        // consumption) are deferred to quest hand-in, settled below.
+        if (!ObjectiveHasItemReq(o))
+            GrantRewards(player, uid, o.rewards);
 
         string completedText = o.text;
         if (o.optional != 0)
@@ -458,7 +570,16 @@ class QuestServer
         bool questDone = IsQuestComplete(def, prog);
         if (questDone)
         {
+            // Re-validate gathered items at hand-in: an item objective whose items are
+            // gone reverts to incomplete. A mandatory deliver then blocks completion
+            // (the client ticker re-drives it once the items are re-acquired).
+            RevertUnbackedItemObjectives(player, def, prog);
+            questDone = IsQuestComplete(def, prog);
+        }
+        if (questDone)
+        {
             prog.completed = 1;
+            SettleItemObjectivesAtHandIn(player, uid, def, prog);   // consume + pay gathered items
             GrantRewards(player, uid, def.rewards);
             SendNotify(identity, QUEST_NOTIFY_QUEST_DONE, "Quest completed", def.title);
         }
@@ -771,11 +892,10 @@ class QuestServer
         o0.rewards.Insert(MakeReward(QUEST_REWARD_XP, "", 75));
         q.objectives.Insert(o0);
 
-        // 1 (optional, same front as o0): bring back rags. Grants caps; never blocks.
+        // 1 (mandatory, same front as o0): gather rags and hand them in at the trader.
         QuestObjectiveJson o1 = new QuestObjectiveJson();
         o1.index = 1; o1.order = 0; o1.text = "Bring back rags for the trader.";
-        o1.optional = 1;
-        o1.requirements.Insert(MakeReq(QUEST_REQ_ITEM, "Rag", "Rags", 3));
+        o1.requirements.Insert(MakeReq(QUEST_REQ_ITEM, "Rag", "Rags", 3, 1));   // consume=1: handed to the trader
         o1.rewards.Insert(MakeReward(QUEST_REWARD_CURRENCY, "WASTELAND", 50));
         q.objectives.Insert(o1);
 
@@ -793,10 +913,10 @@ class QuestServer
         return q;
     }
 
-    private static QuestRequirementJson MakeReq(int type, string target, string label, int count)
+    private static QuestRequirementJson MakeReq(int type, string target, string label, int count, int consume = 0)
     {
         QuestRequirementJson r = new QuestRequirementJson();
-        r.type = type; r.target = target; r.label = label; r.count = count;
+        r.type = type; r.target = target; r.label = label; r.count = count; r.consume = consume;
         return r;
     }
 

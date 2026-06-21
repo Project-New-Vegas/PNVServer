@@ -13,6 +13,7 @@ modded class MissionServer
         GetRPCManager().AddRPC("PNV_Quest", "RPCAdvanceStage", this, SingeplayerExecutionType.Server);
         GetRPCManager().AddRPC("PNV_Quest", "RPCCompleteObjective", this, SingeplayerExecutionType.Server);
         GetRPCManager().AddRPC("PNV_Quest", "RPCReportObjective", this, SingeplayerExecutionType.Server);
+        GetRPCManager().AddRPC("PNV_Quest", "RPCRevertObjective", this, SingeplayerExecutionType.Server);
         GetRPCManager().AddRPC("PNV_Quest", "RPCSetTrackedQuest", this, SingeplayerExecutionType.Server);
         GetRPCManager().AddRPC("PNV_Quest", "RPCRequestQuestView", this, SingeplayerExecutionType.Server);
         Print("[PNV_Quest] Server quest handler initialized.");
@@ -67,6 +68,17 @@ modded class MissionServer
         if (!player)
             return;
         QuestServer.TryCompleteObjective(player, sender, sender.GetId(), req.param1, req.param2);
+    }
+
+    void RPCRevertObjective(CallType type, ref ParamsReadContext ctx, ref PlayerIdentity sender, ref Object target)
+    {
+        Param2<string, int> req = new Param2<string, int>("", 0);
+        if (!ctx.Read(req) || !sender)
+            return;
+        PlayerBase player = PlayerBase.Cast(sender.GetPlayer());
+        if (!player)
+            return;
+        QuestServer.RevertObjectiveIfUnbacked(player, sender, sender.GetId(), req.param1, req.param2);
     }
 
     void RPCSetTrackedQuest(CallType type, ref ParamsReadContext ctx, ref PlayerIdentity sender, ref Object target)
