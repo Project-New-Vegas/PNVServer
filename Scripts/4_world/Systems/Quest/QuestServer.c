@@ -551,6 +551,9 @@ class QuestServer
         UncompleteObjective(prog, objIndex);
         SavePlayer(uid);
         SendView(identity, uid);
+        // Fade the tracker in to show the objective went back to in-progress.
+        if (st.trackedId == questId)
+            SendNotify(identity, QUEST_NOTIFY_TRACKER_UPDATE, "", BuildCurrentLinesJoined(player, def, prog));
     }
 
     static void CompleteObjectiveInternal(PlayerBase player, PlayerIdentity identity, string uid, QuestDefJson def, QuestProgressJson prog, QuestObjectiveJson o)
