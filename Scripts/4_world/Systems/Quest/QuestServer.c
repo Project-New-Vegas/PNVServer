@@ -616,13 +616,17 @@ class QuestServer
                 vq.tracked = 1;
             vq.completed = prog.completed;
 
+            bool questCompleted = (prog.completed != 0);
             for (int oi = 0; oi < def.objectives.Count(); oi++)
             {
                 QuestObjectiveJson o = def.objectives.Get(oi);
                 bool done = IsObjectiveCompleted(prog, o.index);
                 bool current = IsObjectiveCurrent(def, prog, o);
-                if (!done && !current)
-                    continue;   // future objectives stay hidden
+                // Active quests show done + current (future hidden). A completed quest
+                // shows ALL its objectives - completed ones and any never-finished ones
+                // (e.g. skipped optionals), so the menu can list them all in dim green.
+                if (!questCompleted && !done && !current)
+                    continue;
 
                 QuestViewObjJson vo = new QuestViewObjJson();
                 vo.index = o.index;
