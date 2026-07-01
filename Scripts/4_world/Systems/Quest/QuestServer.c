@@ -191,6 +191,42 @@ class QuestServer
         return true;
     }
 
+    // True if every prerequisite quest of `def` has been COMPLETED by this player
+    // (AND semantics). An empty / absent prerequisite list is always satisfied.
+    static bool ArePrereqsMet(string uid, QuestDefJson def)
+    {
+        if (!def.prereqIds || def.prereqIds.Count() == 0)
+            return true;
+        QuestPlayerStateJson st = GetPlayerState(uid, false);
+        for (int i = 0; i < def.prereqIds.Count(); i++)
+        {
+            string pid = def.prereqIds.Get(i);
+            if (pid == "")
+                continue;
+            if (!st)
+                return false;
+            QuestProgressJson pp = GetProgress(st, pid, false);
+            if (!pp || pp.completed == 0)
+                return false;
+        }
+        return true;
+    }
+
+    // Character creation is complete once the player has spent all SPECIAL points.
+    // Reads the authoritative server XP/SPECIAL data (we only read, never mutate it).
+    static bool IsCharacterFinalized(PlayerBase player)
+    {
+        if (!player)
+            return false;
+        PlayerIdentity id = player.GetIdentity();
+        if (!id)
+            return false;
+        PnvServerPlayerData pd = PnvPlayerDataServer.GetInstance().GetPlayerData(id);
+        if (!pd || !pd.special)
+            return false;
+        return pd.special.specialPoints == 0;
+    }
+
     static int KillGet(QuestProgressJson prog, int objIndex, int reqIndex)
     {
         for (int i = 0; i < prog.kills.Count(); i++)
@@ -294,6 +330,40 @@ class QuestServer
     }
 
     // --------------------------------------------------------------- rewards
+    // Give a quest item reward. Unlike the trade GiveItem (which returns false without
+    // dropping so a failed purchase can be refunded), a quest reward must never vanish:
+    // anything that doesn't fit in the player's inventory is spawned on the ground at
+    // their feet. Mirrors GiveItem's count-stack handling (ammo piles) otherwise.
+    static void GrantItemReward(PlayerBase player, string classname, int count)
+    {
+        if (!player || classname == "" || count <= 0)
+            return;
+        int remaining = count;
+        int guard = 0;
+        while (remaining > 0 && guard < 1000)
+        {
+            guard++;
+            EntityAI e = player.GetInventory().CreateInInventory(classname);
+            if (!e)
+                e = EntityAI.Cast(GetGame().CreateObjectEx(classname, player.GetPosition(), ECE_PLACE_ON_SURFACE));
+            if (!e)
+                return;   // couldn't create the item at all - stop
+            int put = 1;
+            ItemBase ib = ItemBase.Cast(e);
+            if (ib && TradeMerchantState.IsCountStack(ib))
+            {
+                int maxQ = ib.GetQuantityMax();
+                if (maxQ < 1)
+                    maxQ = 1;
+                put = remaining;
+                if (put > maxQ)
+                    put = maxQ;
+                ib.SetQuantity(put);
+            }
+            remaining -= put;
+        }
+    }
+
     static void GrantRewards(PlayerBase player, string uid, array<ref QuestRewardJson> rewards)
     {
         if (!rewards)
@@ -316,10 +386,7 @@ class QuestServer
             else if (r.type == QUEST_REWARD_ITEM)
             {
                 if (r.target != "" && r.value > 0)
-                {
-                    array<EntityAI> created = new array<EntityAI>;
-                    TradeMerchantState.GiveItem(player, r.target, r.value, created);
-                }
+                    GrantItemReward(player, r.target, r.value);
             }
             else if (r.type == QUEST_REWARD_TRADE_TIER)
             {
@@ -335,6 +402,8 @@ class QuestServer
         QuestDefJson def = GetDef(questId);
         if (!def)
             return;
+        if (!ArePrereqsMet(uid, def))
+            return;   // prerequisite quest(s) not yet completed - can't accept
         QuestPlayerStateJson st = GetPlayerState(uid, true);
         QuestProgressJson prog = GetProgress(st, questId, false);
         if (prog)
@@ -438,6 +507,11 @@ class QuestServer
             else if (req.type == QUEST_REQ_LOCATION)
             {
                 if (!IsPlayerNear(player, req.target, req.count))
+                    return false;
+            }
+            else if (req.type == QUEST_REQ_FINALIZED)
+            {
+                if (!IsCharacterFinalized(player))
                     return false;
             }
         }
@@ -714,7 +788,18 @@ class QuestServer
     // ----------------------------------------------------------------- view
     static string BuildViewJson(PlayerBase player, string uid)
     {
+        EnsureInit();
         QuestViewJson view = new QuestViewJson();
+
+        // Prerequisite-locked quests, computed regardless of whether this player has any
+        // progress yet, so the client can hide the dialogue choices that would offer them.
+        for (int li = 0; li < s_Defs.Count(); li++)
+        {
+            QuestDefJson ld = s_Defs.GetElement(li);
+            if (ld && !ArePrereqsMet(uid, ld))
+                view.lockedQuests.Insert(ld.id);
+        }
+
         QuestPlayerStateJson st = GetPlayerState(uid, false);
         if (!st)
         {
