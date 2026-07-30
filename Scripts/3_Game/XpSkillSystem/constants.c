@@ -1,5 +1,5 @@
 // json data
-static string PNV_SERVER_CONFIG_FOLDER = "$profile:\\ProjectNewVegas\\XpSkillSystem\\";
+static string PNV_SERVER_CONFIG_FOLDER = "$profile:ProjectNewVegas/XpSkillSystem/";
 static string PNV_SERVER_CONFIG_FILE = "XpSkillSystem_V001.json";
 static string PNV_SERVER_PLAYER_DATA_FOLDER = "$profile:ProjectNewVegas/XpSkillSystem/PlayerData/";
 

@@ -2,9 +2,13 @@ modded class MissionServer
 {
     ref PNV_PerceptionAlerter m_PnvAlerter; //New Line
 
-    void MissionServer()
+    override void OnInit()
     {
-        // just load config at server start to make sure the json is generated (if not already done)
+        super.OnInit();
+
+        // Load config at server start to make sure the json is generated (if not already
+        // done). This runs in OnInit rather than the constructor so GetGame() subsystems
+        // (notably the RPC manager, which FalloutLockpicking touches) are ready.
         FalloutLockpicking.GetInstance();
         PnvServerConfig.GetConfig();
         PnvPlayerDataServer.GetInstance();

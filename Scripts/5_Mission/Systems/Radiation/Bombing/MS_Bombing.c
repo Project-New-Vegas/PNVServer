@@ -1,7 +1,7 @@
 // Nuclear bombing scheduler. Drives the event state machine each tick: alarm -> drop FX -> create
 // zones (whole-map or panel strike) -> run for the configured duration -> optional cleanup -> standby.
 // Ported from NY_RadiationMod (MS.c). Separate modded MissionServer so the radiation MS.c is untouched
-// (Enforce chains both constructors). Filter/Wreck loads dropped (not in this fork).
+// (Enforce chains both OnInit overrides). Filter/Wreck loads dropped (not in this fork).
 
 modded class MissionServer
 {
@@ -16,8 +16,12 @@ modded class MissionServer
 	protected float timerinoOpeningBombing = 0;
 	protected float sumTimeBombEvent = 0;
 
-	void MissionServer()
+	override void OnInit()
 	{
+		super.OnInit();
+
+		// Runs in OnInit rather than the constructor so the bombing config files are
+		// generated reliably at server start (the mission constructor runs too early).
 		if (GetGame().IsServer())
 		{
 			GetBombingTrimConfig();
