@@ -25,6 +25,20 @@ modded class MissionServer
 		Print("[PNV_CharCreator] Server mission glue initialized.");
 	}
 
+	//! Push the authorization + settings to a client as soon as it is in-game.
+	//!
+	//! The client needs the settings.json master switch BEFORE the player clicks
+	//! "Custom" on the respawn dialogue - the menu-open request would arrive too
+	//! late to decide whether the menu should open at all. Sending it on connect
+	//! means the flag is cached long before the first death.
+	override void OnClientReadyEvent(PlayerIdentity identity, PlayerBase player)
+	{
+		super.OnClientReadyEvent(identity, player);
+
+		if (identity)
+			SendAuthTo(identity);
+	}
+
 	// Client -> server: give me my authorization + clothing pools.
 	void RPCRequestAuth(CallType type, ref ParamsReadContext ctx, ref PlayerIdentity sender, ref Object target)
 	{
@@ -32,11 +46,17 @@ modded class MissionServer
 		if (!ctx.Read(req) || !sender)
 			return;
 
-		PNV_CCAuthResult res = PNV_CharCreatorServer.BuildAuthResult(sender);
+		SendAuthTo(sender);
+	}
+
+	//! Build this player's auth/settings reply and send it (chunked).
+	protected void SendAuthTo(PlayerIdentity id)
+	{
+		PNV_CCAuthResult res = PNV_CharCreatorServer.BuildAuthResult(id);
 		string json = "";
 		string aerr;
 		JsonFileLoader<PNV_CCAuthResult>.MakeData(res, json, aerr, false);
-		SendAuthChunks(sender, json);
+		SendAuthChunks(id, json);
 	}
 
 	//! Send the auth JSON in 400-char chunks (mirrors the trade snapshot).

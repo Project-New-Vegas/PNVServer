@@ -7,6 +7,7 @@
 // ghoul it isn't authorized for. Mirrors QuestServer's JSON conventions.
 //
 // Files (auto-created with defaults on first run):
+//   $profile:ProjectNewVegas/CharacterCreator/settings.json
 //   $profile:ProjectNewVegas/CharacterCreator/authorization.json
 //   $profile:ProjectNewVegas/CharacterCreator/extra_clothing.json
 //============================================================
@@ -17,8 +18,25 @@
 const bool PNV_CC_ENFORCE_REBUILD = true;
 
 static const string PNV_CC_FOLDER        = "$profile:ProjectNewVegas/CharacterCreator";
+static const string PNV_CC_SETTINGS_FILE = "$profile:ProjectNewVegas/CharacterCreator/settings.json";
 static const string PNV_CC_AUTH_FILE     = "$profile:ProjectNewVegas/CharacterCreator/authorization.json";
 static const string PNV_CC_CLOTHING_FILE = "$profile:ProjectNewVegas/CharacterCreator/extra_clothing.json";
+
+//! settings.json schema - the feature master switch.
+//!
+//! enableCharacterCreator = false turns the Gene Projector off completely: the
+//! "Custom" button on the respawn dialogue does what vanilla does (respawn with
+//! the appearance already stored in MenuDefaultCharacterData), and the server
+//! ignores any appearance a client still tries to send.
+class PNV_CCSettingsFile
+{
+	bool enableCharacterCreator;
+
+	void PNV_CCSettingsFile()
+	{
+		enableCharacterCreator = true;	// on by default - matches the pre-setting behaviour
+	}
+}
 
 //! authorization.json schema.
 class PNV_CCAuthFile
@@ -52,6 +70,7 @@ class PNV_CCClothingFile
 class PNV_CharCreatorServer
 {
 	protected static bool						s_Init;
+	protected static ref PNV_CCSettingsFile		s_Settings;
 	protected static ref PNV_CCAuthFile			s_Auth;
 	protected static ref PNV_CCClothingFile		s_Clothing;
 	protected static ref PNV_CCConfig			s_Config;		// cached built config
@@ -66,11 +85,12 @@ class PNV_CharCreatorServer
 		s_Pending = new map<string, ref PNV_CCApply>;
 
 		EnsureFolder();
+		LoadSettings();
 		LoadAuth();
 		LoadClothing();
 		s_Config = BuildConfig();
 
-		Print("[PNV_CharCreator] Server handler initialized (" + s_Auth.ghoulUids.Count() + " ghoul UIDs).");
+		Print("[PNV_CharCreator] Server handler initialized (enabled=" + s_Settings.enableCharacterCreator + ", " + s_Auth.ghoulUids.Count() + " ghoul UIDs).");
 	}
 
 	protected static void EnsureFolder()
@@ -79,6 +99,35 @@ class PNV_CharCreatorServer
 			MakeDirectory("$profile:ProjectNewVegas");
 		if (!FileExist(PNV_CC_FOLDER))
 			MakeDirectory(PNV_CC_FOLDER);
+	}
+
+	protected static void LoadSettings()
+	{
+		if (!FileExist(PNV_CC_SETTINGS_FILE))
+		{
+			s_Settings = new PNV_CCSettingsFile();
+			string serr;
+			JsonFileLoader<PNV_CCSettingsFile>.SaveFile(PNV_CC_SETTINGS_FILE, s_Settings, serr);
+			return;
+		}
+
+		s_Settings = new PNV_CCSettingsFile();
+		string err;
+		if (!JsonFileLoader<PNV_CCSettingsFile>.LoadFile(PNV_CC_SETTINGS_FILE, s_Settings, err))
+		{
+			// Keep the constructor default (enabled) rather than silently disabling
+			// the feature because of a typo in the file.
+			Print("[PNV_CharCreator] settings.json parse error -> " + err);
+			s_Settings = new PNV_CCSettingsFile();
+		}
+	}
+
+	//! Master switch. When false the Gene Projector never opens client-side and the
+	//! server refuses to apply any appearance, so "Custom" is plain vanilla respawn.
+	static bool IsCreatorEnabled()
+	{
+		EnsureInit();
+		return s_Settings && s_Settings.enableCharacterCreator;
 	}
 
 	protected static void LoadAuth()
@@ -221,8 +270,9 @@ class PNV_CharCreatorServer
 		EnsureInit();
 		PNV_CCAuthResult res = new PNV_CCAuthResult();
 		res.ghoulAuthorized = IsIdentityAuthorized(id);
+		res.creatorEnabled = IsCreatorEnabled();
 		res.config = s_Config;
-		Print("[PNV_CharCreator] Auth for " + id.GetPlainId() + " / " + id.GetId() + " -> ghoul=" + res.ghoulAuthorized);
+		Print("[PNV_CharCreator] Auth for " + id.GetPlainId() + " / " + id.GetId() + " -> ghoul=" + res.ghoulAuthorized + ", enabled=" + res.creatorEnabled);
 		return res;
 	}
 
@@ -230,6 +280,15 @@ class PNV_CharCreatorServer
 	static void SetPending(string uid, PNV_CCApply apply)
 	{
 		EnsureInit();
+
+		// Server-side half of the master switch: a stale or tampered client can send
+		// an appearance while the feature is off, but it is never applied.
+		if (!IsCreatorEnabled())
+		{
+			Print("[PNV_CharCreator] creator disabled - dropping appearance from " + uid);
+			return;
+		}
+
 		if (uid != "")
 			s_Pending.Set(uid, apply);
 	}
