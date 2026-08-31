@@ -19,6 +19,10 @@ const bool PNV_CC_ENFORCE_REBUILD = true;
 
 static const string PNV_CC_FOLDER        = "$profile:ProjectNewVegas/CharacterCreator";
 static const string PNV_CC_SETTINGS_FILE = "$profile:ProjectNewVegas/CharacterCreator/settings.json";
+
+// How often the server re-reads settings.json so the master switch can be flipped
+// on a live server. Cheap (one small file), and admin edits are rare.
+const int PNV_CC_SETTINGS_POLL_MS = 30000;
 static const string PNV_CC_AUTH_FILE     = "$profile:ProjectNewVegas/CharacterCreator/authorization.json";
 static const string PNV_CC_CLOTHING_FILE = "$profile:ProjectNewVegas/CharacterCreator/extra_clothing.json";
 
@@ -115,8 +119,9 @@ class PNV_CharCreatorServer
 		string err;
 		if (!JsonFileLoader<PNV_CCSettingsFile>.LoadFile(PNV_CC_SETTINGS_FILE, s_Settings, err))
 		{
-			// Keep the constructor default (enabled) rather than silently disabling
-			// the feature because of a typo in the file.
+			// First load only: there is no previous value to keep, so fall back to the
+			// constructor default (enabled) rather than silently disabling the feature
+			// because of a typo. ReloadSettings() keeps the previous value instead.
 			Print("[PNV_CharCreator] settings.json parse error -> " + err);
 			s_Settings = new PNV_CCSettingsFile();
 		}
@@ -128,6 +133,38 @@ class PNV_CharCreatorServer
 	{
 		EnsureInit();
 		return s_Settings && s_Settings.enableCharacterCreator;
+	}
+
+	//! Re-read settings.json so the switch can be flipped without a server restart.
+	//! Returns true only when the effective value actually CHANGED, so the caller
+	//! knows it has to push the new value to connected clients.
+	//!
+	//! On a missing or unparseable file the PREVIOUS value is kept - never the
+	//! constructor default. Polling can easily catch the file mid-save, and a
+	//! half-written file must not flip the feature back on for a cycle.
+	static bool ReloadSettings()
+	{
+		EnsureInit();
+
+		bool was = s_Settings && s_Settings.enableCharacterCreator;
+
+		if (!FileExist(PNV_CC_SETTINGS_FILE))
+			return false;
+
+		PNV_CCSettingsFile fresh = new PNV_CCSettingsFile();
+		string err;
+		if (!JsonFileLoader<PNV_CCSettingsFile>.LoadFile(PNV_CC_SETTINGS_FILE, fresh, err))
+		{
+			Print("[PNV_CharCreator] settings.json reload parse error, keeping enabled=" + was + " -> " + err);
+			return false;
+		}
+
+		if (fresh.enableCharacterCreator == was)
+			return false;
+
+		s_Settings = fresh;
+		Print("[PNV_CharCreator] settings.json reloaded: enableCharacterCreator=" + fresh.enableCharacterCreator);
+		return true;
 	}
 
 	protected static void LoadAuth()

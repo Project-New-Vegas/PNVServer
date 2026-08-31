@@ -22,7 +22,38 @@ modded class MissionServer
 		GetRPCManager().AddRPC(PNV_CC_RPC, "RPCRequestAuth", this, SingeplayerExecutionType.Server);
 		GetRPCManager().AddRPC(PNV_CC_RPC, "RPCApplyAppearance", this, SingeplayerExecutionType.Server);
 
+		// Watch settings.json so the master switch can be flipped on a live server.
+		GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(PNV_CCPollSettings, PNV_CC_SETTINGS_POLL_MS, true);
+
 		Print("[PNV_CharCreator] Server mission glue initialized.");
+	}
+
+	//! Poll settings.json and, the moment the master switch changes, push the new
+	//! value to everyone already connected.
+	//!
+	//! The push is the important half: a client decides whether to open the Gene
+	//! Projector from its CACHED flag, so it has to learn about the change BEFORE
+	//! the player clicks "Custom". Without this the client opens the menu on a
+	//! stale flag and only finds out afterwards.
+	void PNV_CCPollSettings()
+	{
+		if (!PNV_CharCreatorServer.ReloadSettings())
+			return;	// unchanged (or unreadable) - nothing to tell anyone
+
+		array<Man> players = new array<Man>;
+		GetGame().GetPlayers(players);
+
+		int pushed = 0;
+		foreach (Man m : players)
+		{
+			if (m && m.GetIdentity())
+			{
+				SendAuthTo(m.GetIdentity());
+				pushed++;
+			}
+		}
+
+		Print("[PNV_CharCreator] settings change pushed to " + pushed + " client(s).");
 	}
 
 	//! Push the authorization + settings to a client as soon as it is in-game.
