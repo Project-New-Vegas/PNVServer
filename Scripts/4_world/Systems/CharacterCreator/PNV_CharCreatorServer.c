@@ -302,6 +302,17 @@ class PNV_CharCreatorServer
 		return s_Auth.ghoulTypes && s_Auth.ghoulTypes.Find(type) >= 0;
 	}
 
+	//! Is this character type one of our dialogue/trade NPCs rather than a face?
+	//! Keyed off the PNVDialogue config block, the same discriminator
+	//! PNV_CharacterCreatorMenu.IsNpcType() uses on the client.
+	static bool IsNpcType(string type)
+	{
+		if (type == "")
+			return false;
+
+		return GetGame().ConfigIsExisting("CfgVehicles " + type + " PNVDialogue");
+	}
+
 	static PNV_CCAuthResult BuildAuthResult(PlayerIdentity id)
 	{
 		EnsureInit();
@@ -458,6 +469,12 @@ class PNV_CharCreatorServer
 			foreach (string t : chars)
 			{
 				if (IsGhoulType(t))
+					continue;
+				// Never rebuild a player AS one of our dialogue NPCs. They derive
+				// from a playable survivor, so if one ever leaks back into
+				// ListAvailableCharacters() this function would hand it straight
+				// back and EnforceRace() would turn the player into a merchant.
+				if (IsNpcType(t))
 					continue;
 				bool m = g_Game.IsKindOf(t, "SurvivorMale_Base");
 				if (m == male)
