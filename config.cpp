@@ -2,7 +2,11 @@ class CfgPatches
 {
 	class PNVServer
 	{
-		requiredAddons[] = {};
+		// PNVServer references 20+ PNV-defined classes (DialogueSourceNPC,
+		// PNV_NotPlayerBase, PNV_CharacterCreatorMenu, PNV_CCApply, ...) and now
+		// modded-classes PNV_MedicalSkill, so PNV must be loaded first. This was
+		// empty and only worked by luck of load order.
+		requiredAddons[] = {"PNV_Scripts"};
 	};
 };
 

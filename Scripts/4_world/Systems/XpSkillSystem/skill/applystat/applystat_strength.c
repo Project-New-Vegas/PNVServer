@@ -1,5 +1,29 @@
 modded class StaminaHandler
 {
+	/**
+	 * This player's Strength, from the SERVER's own per-player store.
+	 *
+	 * PnvPlayerDataServer keys by identity and loads-or-creates, so it is the
+	 * real source of truth here. The client-side cache must never be read on
+	 * the server: it is a single-slot store fed by an RPC only clients receive,
+	 * so it is always null server-side and dereferencing it throws every frame.
+	 */
+	protected int PNV_ServerStrength()
+	{
+		if (!m_Player)
+			return 0;
+
+		PlayerIdentity identity = m_Player.GetIdentity();
+		if (!identity)
+			return 0;
+
+		PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(identity);
+		if (!data || !data.special)
+			return 0;
+
+		return data.special.strength;
+	}
+
 	override float GetStaminaCap()
 	{
 		if (!m_Player)
@@ -13,7 +37,7 @@ modded class StaminaHandler
 		int pnv_str = 0;
 
 		if (identity)
-			pnv_str = PnvPlayerDataServer.GetInstance().GetPlayerData(identity).special.strength;
+			pnv_str = PNV_ServerStrength();
 
 		// --- Load penalty scaling ---
 		float loadPenaltyFactor = 1.0 - pnv_str * 0.0667;
@@ -48,7 +72,7 @@ modded class StaminaHandler
 		int pnv_str = 0;
 
 		if (identity)
-			pnv_str = PnvPlayerDataClient.GetInstance().GetPlayerData().GetSpecialSkill("Strength");
+			pnv_str = PNV_ServerStrength();
 
 		// Reduce drain slightly with strength
 		float multiplier = 1.0 - (pnv_str * 0.03); // tweakable
