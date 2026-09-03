@@ -71,14 +71,59 @@ modded class MissionServer
 		else if (eventTypeId == ClientDisconnectedEventTypeID)
 		{
 			Param4<PlayerIdentity, Man, int, bool> discoParams;
-			if (Class.CastTo(discoParams, params) && PNV_IsBrickedCharacter(discoParams.param2))
+			if (Class.CastTo(discoParams, params))
 			{
-				PNV_ReleaseBrickedCharacter(discoParams.param1, discoParams.param2);
-				return;
+				PlayerBase healthy;
+				if (!Class.CastTo(healthy, discoParams.param2))
+				{
+					// Vanilla is about to hit its `if (!player) return;` and bail
+					// SILENTLY -- it reports this with Debug.Log, which is suppressed
+					// unless logging is enabled, which is why these disconnects leave
+					// no trace at all in the script log. Print it loudly instead: the
+					// two cases below need completely different remedies and only the
+					// log can tell them apart.
+					PNV_ReportBrickedDisconnect(discoParams.param1, discoParams.param2);
+
+					if (discoParams.param2)
+					{
+						// The entity exists but is not a PlayerBase. CharacterExit()
+						// takes a Man, so the DB lock CAN be released here.
+						PNV_ReleaseBrickedCharacter(discoParams.param1, discoParams.param2);
+						return;
+					}
+
+					// param2 is null: the character entity was never created (its
+					// load failed). There is NO script route to CharacterExit --
+					// every Hive unlock call requires a Man. The character stays
+					// locked until the server restarts. Fall through so vanilla
+					// still runs its own bookkeeping.
+				}
 			}
 		}
 
 		super.OnEvent(eventTypeId, effectiveParams);
+	}
+
+	/**
+	 * Say out loud, via Print (NOT Debug.Log), that a disconnect arrived with a
+	 * character vanilla cannot use. Distinguishes the two cases explicitly.
+	 */
+	protected void PNV_ReportBrickedDisconnect(PlayerIdentity identity, Man character)
+	{
+		string uid = "<no identity>";
+		if (identity)
+			uid = identity.GetId();
+
+		if (!character)
+		{
+			Print("[PNV_NpcGuard] DISCONNECT with NO character entity for " + uid
+				+ " -- character load never completed. CharacterExit cannot be called"
+				+ " (Hive needs a Man), so this UID stays locked until server restart.");
+			return;
+		}
+
+		Print("[PNV_NpcGuard] DISCONNECT with non-PlayerBase character " + character.GetType()
+			+ " for " + uid + " -- releasing the DB lock by hand.");
 	}
 
 	//! A character entity that exists as a Man but is not a PlayerBase. That is
