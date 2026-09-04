@@ -1,11 +1,14 @@
-// Server-authoritative Caravan minigame (player vs computer).
+// Server-authoritative Caravan minigame (player vs computer, and player vs player).
 //
-// One CaravanSession per seated player. The player's deck is built from every
-// playing card in their inventory (loose cards and cards inside deck boxes) and a
-// random subset is drawn as the caravan deck (min 30, max maxPlayerDeck). The
-// opponent is described in $profile:ProjectNewVegas/Caravan/opponents.json (name,
-// difficulty 1..3, deck, ante range). Antes are taken in caps via the trade currency
-// registry and paid back double on a win. Win/loss/net totals persist per player.
+// One CaravanSession per table. A session has one seat (vs the computer) or two
+// (vs another player at a PNVCaravan { pvp = 1 } table). Each seated player's deck is
+// built from every playing card in their inventory (loose cards and cards inside deck
+// boxes): a random subset of min 30 / max maxPlayerDeck cards. Antes are taken in
+// caps via the trade currency registry when sitting down and paid back double to the
+// winner; a PvP host who leaves before an opponent arrives is refunded. Win / loss /
+// net totals persist per player.
+//
+// Computer opponents are described in $profile:ProjectNewVegas/Caravan/opponents.json.
 
 static const string CARAVAN_PROFILE_FOLDER = "$profile:ProjectNewVegas/Caravan";
 static const string CARAVAN_OPPONENTS_FILE = "$profile:ProjectNewVegas/Caravan/opponents.json";
@@ -30,7 +33,7 @@ class CaravanConfigJson
     int minPlayerCards = 30;     // rule card: a caravan deck has at least 30 cards
     int maxPlayerDeck = 54;      // random subset size cap
     int aiDelayMs = 1500;        // thinking time of the computer opponent
-    int npcRange = 6;            // max distance (m) to the NPC you are playing
+    int npcRange = 6;            // max distance (m) to the NPC / table you are playing at
     string currencyFamily = "WASTELAND";
     ref array<ref CaravanOpponentJson> opponents = new array<ref CaravanOpponentJson>;
 }
@@ -43,24 +46,74 @@ class CaravanStatsJson
     int losses = 0;
 }
 
-class CaravanSession
+// One human at the table. index = their player index in the CaravanGame (0 or 1).
+class CaravanSeat
 {
     PlayerBase player;
     PlayerIdentity identity;
     string uid;
-    ref CaravanGame game;
-    ref CaravanOpponentJson opp;
+    string name;
+    int index;
     ref CaravanStatsJson stats;
+}
+
+class CaravanSession
+{
+    ref array<ref CaravanSeat> seats;
+    bool pvp;
+    Object table;                 // PvP table object (null vs the computer)
+    ref CaravanGame game;         // null while a PvP host is waiting for an opponent
+    ref CaravanOpponentJson opp;  // computer opponent (null in PvP)
     int ante;
     int seq;
     bool settled;
     bool aiPending;
+
+    void CaravanSession()
+    {
+        seats = new array<ref CaravanSeat>;
+    }
+
+    CaravanSeat SeatOf(string uid)
+    {
+        for (int i = 0; i < seats.Count(); i++)
+        {
+            if (seats.Get(i).uid == uid)
+                return seats.Get(i);
+        }
+        return null;
+    }
+
+    CaravanSeat SeatAt(int index)
+    {
+        for (int i = 0; i < seats.Count(); i++)
+        {
+            if (seats.Get(i).index == index)
+                return seats.Get(i);
+        }
+        return null;
+    }
+
+    // Display name of whoever sits opposite "seat".
+    string OpponentName(CaravanSeat seat)
+    {
+        if (!pvp)
+        {
+            if (opp)
+                return opp.name;
+            return "";
+        }
+        CaravanSeat other = SeatAt(1 - seat.index);
+        if (other)
+            return other.name;
+        return "";
+    }
 }
 
 class CaravanServer
 {
     private static ref CaravanConfigJson s_Config;
-    private static ref map<string, ref CaravanSession> s_Sessions;
+    private static ref map<string, ref CaravanSession> s_Sessions;   // player uid -> session (both uids in PvP)
 
     // ----- init / config ---------------------------------------------------------
 
@@ -313,6 +366,54 @@ class CaravanServer
         return CaravanGame.PrepareDeck(deck);
     }
 
+    // ----- helpers ---------------------------------------------------------------
+
+    private static CaravanSeat MakeSeat(PlayerBase player, PlayerIdentity identity, int index)
+    {
+        CaravanSeat seat = new CaravanSeat();
+        seat.player = player;
+        seat.identity = identity;
+        seat.uid = identity.GetId();
+        seat.name = identity.GetName();
+        seat.index = index;
+        seat.stats = LoadStats(seat.uid);
+        return seat;
+    }
+
+    // Takes the ante from the player; false (with a message) when they cannot afford it.
+    private static bool TakeAnte(PlayerBase player, PlayerIdentity identity, int ante)
+    {
+        if (ante <= 0)
+            return true;
+        int balance = TradeCurrencyRegistry.GetPlayerBalance(player, s_Config.currencyFamily);
+        if (balance < ante)
+        {
+            SendError(identity, "You need " + ante.ToString() + " caps to sit at this table (you have " + balance.ToString() + ").");
+            return false;
+        }
+        TradeCurrencyRegistry.ConsumeFromPlayer(player, s_Config.currencyFamily, ante);
+        return true;
+    }
+
+    private static void Refund(CaravanSeat seat, int amount)
+    {
+        if (amount > 0 && seat && seat.player)
+            TradeCurrencyRegistry.PayPlayer(seat.player, s_Config.currencyFamily, amount);
+    }
+
+    // The PvP session at "table" that still has an empty second seat, if any.
+    private static CaravanSession FindWaitingSession(Object table)
+    {
+        array<string> keys = s_Sessions.GetKeyArray();
+        for (int i = 0; i < keys.Count(); i++)
+        {
+            CaravanSession s = s_Sessions.Get(keys.Get(i));
+            if (s && s.pvp && !s.game && s.table == table && s.seats.Count() == 1)
+                return s;
+        }
+        return null;
+    }
+
     // ----- session lifecycle -------------------------------------------------------
 
     static void RequestStart(PlayerBase player, PlayerIdentity identity, string requestedOpp, int requestedAnte, Object source)
@@ -322,13 +423,19 @@ class CaravanServer
             return;
         string uid = identity.GetId();
 
-        // Leaving an unfinished game to start another forfeits it.
+        // Leaving an unfinished game to start another forfeits it (a waiting host is refunded).
         if (s_Sessions.Contains(uid))
             Leave(identity);
 
         if (!source)
         {
             SendError(identity, "There is nobody to play with.");
+            return;
+        }
+
+        if (CaravanSource.IsPvpTable(source))
+        {
+            JoinTable(player, identity, source);
             return;
         }
 
@@ -395,25 +502,14 @@ class CaravanServer
             SendError(identity, opp.name + "'s deck is not playable. Check opponents.json.");
             return;
         }
-
-        if (ante > 0)
-        {
-            int balance = TradeCurrencyRegistry.GetPlayerBalance(player, s_Config.currencyFamily);
-            if (balance < ante)
-            {
-                SendError(identity, "You need " + ante.ToString() + " caps to sit at this table (you have " + balance.ToString() + ").");
-                return;
-            }
-            TradeCurrencyRegistry.ConsumeFromPlayer(player, s_Config.currencyFamily, ante);
-        }
+        if (!TakeAnte(player, identity, ante))
+            return;
 
         CaravanSession s = new CaravanSession();
-        s.player = player;
-        s.identity = identity;
-        s.uid = uid;
+        s.pvp = false;
         s.opp = opp;
         s.ante = ante;
-        s.stats = LoadStats(uid);
+        s.seats.Insert(MakeSeat(player, identity, 0));
         s.game = new CaravanGame();
         int first = 0;
         if (opp.opponentFirst != 0)
@@ -422,9 +518,85 @@ class CaravanServer
         s_Sessions.Set(uid, s);
 
         Print("[PNV_Caravan] " + uid + " vs " + opp.id + " (ante " + ante.ToString() + ", deck " + myDeck.Count() + "/" + aiDeck.Count() + ")");
-        Send(s, "");
+        SendAll(s, "");
         if (s.game.turn == 1)
             ScheduleAI(s);
+    }
+
+    // Player-vs-player: the first player at a table waits, the second one starts the game.
+    private static void JoinTable(PlayerBase player, PlayerIdentity identity, Object table)
+    {
+        string uid = identity.GetId();
+        if (vector.Distance(table.GetPosition(), player.GetPosition()) > s_Config.npcRange)
+        {
+            SendError(identity, "You are too far from the table.");
+            return;
+        }
+        string err;
+        array<int> myDeck = new array<int>;
+        if (!BuildPlayerDeck(player, myDeck, err))
+        {
+            SendError(identity, err);
+            return;
+        }
+        int ante = CaravanSource.GetTableAnte(table);
+
+        CaravanSession s = FindWaitingSession(table);
+        if (!s)
+        {
+            // Nobody here yet: open the table and wait.
+            if (!TakeAnte(player, identity, ante))
+                return;
+            s = new CaravanSession();
+            s.pvp = true;
+            s.table = table;
+            s.ante = ante;
+            s.seats.Insert(MakeSeat(player, identity, 0));
+            s_Sessions.Set(uid, s);
+            Print("[PNV_Caravan] " + uid + " is waiting at a PvP table (ante " + ante.ToString() + ")");
+            SendWaiting(s.seats.Get(0), s);
+            return;
+        }
+
+        // Someone is waiting: build the host's deck now (their inventory may have changed).
+        CaravanSeat host = s.seats.Get(0);
+        if (!host.player || !host.identity)
+        {
+            CloseWaitingSession(s, "");
+            JoinTable(player, identity, table);
+            return;
+        }
+        array<int> hostDeck = new array<int>;
+        string hostErr;
+        if (!BuildPlayerDeck(host.player, hostDeck, hostErr))
+        {
+            CloseWaitingSession(s, "The other player no longer has a playable deck.");
+            SendError(identity, "The player waiting here no longer has a playable deck. Try again.");
+            return;
+        }
+        if (!TakeAnte(player, identity, s.ante))
+            return;
+
+        CaravanSeat guest = MakeSeat(player, identity, 1);
+        s.seats.Insert(guest);
+        s.game = new CaravanGame();
+        s.game.Start(hostDeck, myDeck, 0);   // the host, who waited, opens
+        s_Sessions.Set(uid, s);
+        Print("[PNV_Caravan] PvP game: " + host.uid + " vs " + uid + " (ante " + s.ante.ToString() + ")");
+        SendAll(s, "");
+    }
+
+    // Tears down a PvP table that never got its second player; the host is refunded.
+    private static void CloseWaitingSession(CaravanSession s, string message)
+    {
+        for (int i = 0; i < s.seats.Count(); i++)
+        {
+            CaravanSeat seat = s.seats.Get(i);
+            Refund(seat, s.ante);
+            if (message != "" && seat.identity)
+                SendError(seat.identity, message);
+            s_Sessions.Remove(seat.uid);
+        }
     }
 
     static void HandleMove(PlayerIdentity identity, int option, int handIdx, int track, int pos)
@@ -438,26 +610,34 @@ class CaravanServer
             SendError(identity, "You are not seated at a table.");
             return;
         }
-        if (s.game.IsFinished())
+        CaravanSeat seat = s.SeatOf(identity.GetId());
+        if (!seat)
+            return;
+        if (!s.game)
         {
-            Send(s, "");
+            SendWaiting(seat, s);
             return;
         }
-        if (s.game.turn != 0 || s.aiPending)
+        if (s.game.IsFinished())
         {
-            Send(s, "Wait for " + s.opp.name + " to finish the move.");
+            Send(seat, s, "");
+            return;
+        }
+        if (s.game.turn != seat.index || s.aiPending)
+        {
+            Send(seat, s, "Wait for " + s.OpponentName(seat) + " to finish the move.");
             return;
         }
         string err;
-        if (!s.game.Apply(0, option, handIdx, track, pos, err))
+        if (!s.game.Apply(seat.index, option, handIdx, track, pos, err))
         {
-            Send(s, err);
+            Send(seat, s, err);
             return;
         }
-        Send(s, "");
+        SendAll(s, "");
         if (s.game.IsFinished())
             Settle(s);
-        else
+        else if (!s.pvp)
             ScheduleAI(s);
     }
 
@@ -466,16 +646,26 @@ class CaravanServer
         EnsureInit();
         if (!identity)
             return;
+        string uid = identity.GetId();
         CaravanSession s;
-        if (!s_Sessions.Find(identity.GetId(), s))
+        if (!s_Sessions.Find(uid, s))
             return;
-        if (!s.game.IsFinished())
+        CaravanSeat seat = s.SeatOf(uid);
+        if (!s.game)
         {
-            s.game.Forfeit(0);
-            Settle(s);
-            Print("[PNV_Caravan] " + s.uid + " forfeited against " + s.opp.id);
+            // Waiting host left before an opponent arrived: refund, nothing to forfeit.
+            Refund(seat, s.ante);
+            s_Sessions.Remove(uid);
+            Print("[PNV_Caravan] " + uid + " left the waiting table");
+            return;
         }
-        s_Sessions.Remove(identity.GetId());
+        if (!s.game.IsFinished() && seat)
+        {
+            s.game.Forfeit(seat.index);
+            Settle(s);
+            Print("[PNV_Caravan] " + uid + " forfeited");
+        }
+        s_Sessions.Remove(uid);
     }
 
     static void OnDisconnect(PlayerBase player)
@@ -488,7 +678,7 @@ class CaravanServer
 
     private static void ScheduleAI(CaravanSession s)
     {
-        if (s.aiPending)
+        if (s.pvp || s.aiPending || s.seats.Count() == 0)
             return;
         s.aiPending = true;
         int delay = s_Config.aiDelayMs;
@@ -497,7 +687,7 @@ class CaravanServer
         // Scheduled through the mission instance (CallLater wants an object method).
         MissionServer ms = MissionServer.Cast(GetGame().GetMission());
         if (ms)
-            ms.CaravanScheduleAI(s.uid, delay);
+            ms.CaravanScheduleAI(s.seats.Get(0).uid, delay);
         else
             s.aiPending = false;
     }
@@ -508,7 +698,7 @@ class CaravanServer
         if (!s_Sessions || !s_Sessions.Find(uid, s))
             return;
         s.aiPending = false;
-        if (s.game.IsFinished() || s.game.turn != 1)
+        if (s.pvp || !s.game || s.game.IsFinished() || s.game.turn != 1)
             return;
 
         int option, handIdx, track, pos;
@@ -525,7 +715,7 @@ class CaravanServer
                 s.game.Forfeit(1);
             }
         }
-        Send(s, "");
+        SendAll(s, "");
         if (s.game.IsFinished())
             Settle(s);
     }
@@ -534,41 +724,67 @@ class CaravanServer
 
     private static void Settle(CaravanSession s)
     {
-        if (s.settled || !s.game.IsFinished())
+        if (s.settled || !s.game || !s.game.IsFinished())
             return;
         s.settled = true;
-        if (s.game.winner == 0)
+        for (int i = 0; i < s.seats.Count(); i++)
         {
-            s.stats.wins = s.stats.wins + 1;
-            s.stats.netTotal = s.stats.netTotal + s.ante;
-            if (s.ante > 0 && s.player)
-                TradeCurrencyRegistry.PayPlayer(s.player, s_Config.currencyFamily, s.ante * 2);
+            CaravanSeat seat = s.seats.Get(i);
+            if (s.game.winner == seat.index)
+            {
+                seat.stats.wins = seat.stats.wins + 1;
+                seat.stats.netTotal = seat.stats.netTotal + s.ante;
+                Refund(seat, s.ante * 2);   // stake back plus the opponent's stake
+            }
+            else
+            {
+                seat.stats.losses = seat.stats.losses + 1;
+                seat.stats.netTotal = seat.stats.netTotal - s.ante;
+            }
+            SaveStats(seat.stats);
         }
-        else
-        {
-            s.stats.losses = s.stats.losses + 1;
-            s.stats.netTotal = s.stats.netTotal - s.ante;
-        }
-        SaveStats(s.stats);
-        Send(s, "");
+        SendAll(s, "");
     }
 
     // ----- transport ------------------------------------------------------------------
 
-    private static void Send(CaravanSession s, string message)
+    private static void SendAll(CaravanSession s, string message)
     {
-        if (!s || !s.identity)
+        for (int i = 0; i < s.seats.Count(); i++)
+            Send(s.seats.Get(i), s, message);
+    }
+
+    private static void Send(CaravanSeat seat, CaravanSession s, string message)
+    {
+        if (!seat || !seat.identity || !s || !s.game)
             return;
-        CaravanSnapshotJson snap = CaravanNet.FromGame(s.game, 0);
+        CaravanSnapshotJson snap = CaravanNet.FromGame(s.game, seat.index);
         s.seq = s.seq + 1;
         snap.seq = s.seq;
         snap.ante = s.ante;
-        snap.netTotal = s.stats.netTotal;
-        snap.wins = s.stats.wins;
-        snap.losses = s.stats.losses;
-        snap.oppName = s.opp.name;
+        snap.netTotal = seat.stats.netTotal;
+        snap.wins = seat.stats.wins;
+        snap.losses = seat.stats.losses;
+        snap.oppName = s.OpponentName(seat);
         snap.message = message;
-        SendJson(s.identity, CaravanNet.Serialize(snap));
+        if (s.pvp)
+            snap.pvp = 1;
+        SendJson(seat.identity, CaravanNet.Serialize(snap));
+    }
+
+    private static void SendWaiting(CaravanSeat seat, CaravanSession s)
+    {
+        if (!seat || !seat.identity)
+            return;
+        CaravanSnapshotJson snap = new CaravanSnapshotJson();
+        snap.phase = CRV_PHASE_WAITING;
+        snap.pvp = 1;
+        snap.ante = s.ante;
+        snap.netTotal = seat.stats.netTotal;
+        snap.wins = seat.stats.wins;
+        snap.losses = seat.stats.losses;
+        snap.message = "The game starts when a second player sits at this table.";
+        SendJson(seat.identity, CaravanNet.Serialize(snap));
     }
 
     static void SendError(PlayerIdentity identity, string message)
