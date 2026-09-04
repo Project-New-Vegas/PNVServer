@@ -114,16 +114,21 @@ modded class MissionServer
 		if (identity)
 			uid = identity.GetId();
 
+		// NOTE: Enforce cannot continue a string concatenation onto the next line
+		// inside a call -- a line beginning with `+` is a syntax error ("Expected
+		// ',' or ')', not a 'uid'"). Vanilla never does it anywhere in its script
+		// codebase. Build long messages up in statements instead of wrapping the
+		// expression across lines.
 		if (!character)
 		{
-			Print("[PNV_NpcGuard] DISCONNECT with NO character entity for " + uid
-				+ " -- character load never completed. CharacterExit cannot be called"
-				+ " (Hive needs a Man), so this UID stays locked until server restart.");
+			string noEntityMsg = "[PNV_NpcGuard] DISCONNECT with NO character entity for " + uid;
+			noEntityMsg = noEntityMsg + " -- character load never completed. CharacterExit cannot be called";
+			noEntityMsg = noEntityMsg + " (Hive needs a Man), so this UID stays locked until server restart.";
+			Print(noEntityMsg);
 			return;
 		}
 
-		Print("[PNV_NpcGuard] DISCONNECT with non-PlayerBase character " + character.GetType()
-			+ " for " + uid + " -- releasing the DB lock by hand.");
+		Print("[PNV_NpcGuard] DISCONNECT with non-PlayerBase character " + character.GetType() + " for " + uid + " -- releasing the DB lock by hand.");
 	}
 
 	//! A character entity that exists as a Man but is not a PlayerBase. That is
