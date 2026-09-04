@@ -435,7 +435,7 @@ class CaravanServer
 
         if (CaravanSource.IsPvpTable(source))
         {
-            JoinTable(player, identity, source);
+            JoinTable(player, identity, source, requestedAnte);
             return;
         }
 
@@ -523,8 +523,11 @@ class CaravanServer
             ScheduleAI(s);
     }
 
-    // Player-vs-player: the first player at a table waits, the second one starts the game.
-    private static void JoinTable(PlayerBase player, PlayerIdentity identity, Object table)
+    // Player-vs-player. requestedAnte < 0 is a query: the server answers with an ante
+    // prompt (SET_ANTE when the table is free, ACCEPT_ANTE when a host is waiting). A
+    // second call with the chosen / accepted ante seats the player. The host's ante lives
+    // in the session, so it disappears with the host if they leave before a game starts.
+    private static void JoinTable(PlayerBase player, PlayerIdentity identity, Object table, int requestedAnte)
     {
         string uid = identity.GetId();
         if (vector.Distance(table.GetPosition(), player.GetPosition()) > s_Config.npcRange)
@@ -539,12 +542,30 @@ class CaravanServer
             SendError(identity, err);
             return;
         }
-        int ante = CaravanSource.GetTableAnte(table);
+        int defAnte, minAnte, maxAnte, step;
+        CaravanSource.GetTableAnteRange(table, defAnte, minAnte, maxAnte, step);
+        int balance = TradeCurrencyRegistry.GetPlayerBalance(player, s_Config.currencyFamily);
 
         CaravanSession s = FindWaitingSession(table);
         if (!s)
         {
-            // Nobody here yet: open the table and wait.
+            // Table is free: this player hosts and sets the ante.
+            if (requestedAnte < 0)
+            {
+                SendAntePrompt(identity, CRV_PHASE_SET_ANTE, defAnte, minAnte, maxAnte, step, balance, "");
+                return;
+            }
+            int ante = requestedAnte;
+            if (ante < minAnte)
+                ante = minAnte;
+            if (ante > maxAnte)
+                ante = maxAnte;
+            if (ante > balance)
+            {
+                // The chooser caps at the balance client-side; never trust it.
+                SendAntePrompt(identity, CRV_PHASE_SET_ANTE, defAnte, minAnte, maxAnte, step, balance, "You do not carry that many caps.");
+                return;
+            }
             if (!TakeAnte(player, identity, ante))
                 return;
             s = new CaravanSession();
@@ -553,24 +574,29 @@ class CaravanServer
             s.ante = ante;
             s.seats.Insert(MakeSeat(player, identity, 0));
             s_Sessions.Set(uid, s);
-            Print("[PNV_Caravan] " + uid + " is waiting at a PvP table (ante " + ante.ToString() + ")");
+            Print("[PNV_Caravan] " + uid + " is hosting a PvP table (ante " + ante.ToString() + ")");
             SendWaiting(s.seats.Get(0), s);
             return;
         }
 
-        // Someone is waiting: build the host's deck now (their inventory may have changed).
+        // Someone is waiting: the newcomer must accept the host's ante.
         CaravanSeat host = s.seats.Get(0);
         if (!host.player || !host.identity)
         {
             CloseWaitingSession(s, "");
-            JoinTable(player, identity, table);
+            JoinTable(player, identity, table, requestedAnte);
+            return;
+        }
+        if (requestedAnte != s.ante)
+        {
+            SendAntePrompt(identity, CRV_PHASE_ACCEPT_ANTE, s.ante, minAnte, maxAnte, step, balance, host.name);
             return;
         }
         array<int> hostDeck = new array<int>;
         string hostErr;
         if (!BuildPlayerDeck(host.player, hostDeck, hostErr))
         {
-            CloseWaitingSession(s, "The other player no longer has a playable deck.");
+            CloseWaitingSession(s, "You no longer have a playable deck; the table was closed and your ante refunded.");
             SendError(identity, "The player waiting here no longer has a playable deck. Try again.");
             return;
         }
@@ -785,6 +811,21 @@ class CaravanServer
         snap.losses = seat.stats.losses;
         snap.message = "The game starts when a second player sits at this table.";
         SendJson(seat.identity, CaravanNet.Serialize(snap));
+    }
+
+    // Ante prompt for a PvP table (choose as host, or accept the host's ante as guest).
+    private static void SendAntePrompt(PlayerIdentity identity, int phase, int ante, int minAnte, int maxAnte, int step, int balance, string hostName)
+    {
+        CaravanSnapshotJson snap = new CaravanSnapshotJson();
+        snap.phase = phase;
+        snap.pvp = 1;
+        snap.ante = ante;
+        snap.minAnte = minAnte;
+        snap.maxAnte = maxAnte;
+        snap.anteStep = step;
+        snap.balance = balance;
+        snap.oppName = hostName;
+        SendJson(identity, CaravanNet.Serialize(snap));
     }
 
     static void SendError(PlayerIdentity identity, string message)
