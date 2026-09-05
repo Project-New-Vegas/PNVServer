@@ -6,21 +6,25 @@
 //
 //   $profile:ProjectNewVegas/Spawns/npcs.json
 //   {
-//       "placeOnSurface": 1,          // 1 = ignore the stored Y and snap to the ground
 //       "npcs": [
-//           { "className": "PNV_NPC_Ringo", "position": [ 3702.5, 0, 5992.1 ],
+//           { "className": "PNV_NPC_Ringo", "placeOnSurface": 1, "position": [ 3702.5, 0, 5992.1 ],
 //             "yaw": 180, "comment": "Prospector Saloon", "enabled": 1 }
+//       ]
+//   }
+//
+//   placeOnSurface is per row: 1 = ignore the stored Y and stand on the terrain (the usual
+//   case); 0 = use the Y exactly, for an upper floor or a roof (a Y of 0 still snaps).
+//   {
 //       ]
 //   }
 //
 //   $profile:ProjectNewVegas/Spawns/crates.json
 //   {
-//       "placeOnSurface": 1,
 //       "persistent": 0,              // 0 = fresh, locked, empty crate every restart
 //                                     // 1 = the CE saves the crate (lock state + loot) and
 //                                     //     the spawner skips it while it still exists
 //       "crates": [
-//           { "className": "PNV_Containers_MillitaryCrate", "position": [ 3710, 0, 5990 ],
+//           { "className": "PNV_Containers_MillitaryCrate", "placeOnSurface": 1, "position": [ 3710, 0, 5990 ],
 //             "yaw": 90, "comment": "behind the bar", "enabled": 1 }
 //       ]
 //   }
@@ -43,7 +47,8 @@ static const string PNV_CRATE_SPAWNS_FILE  = "$profile:ProjectNewVegas/Spawns/cr
 class PNV_SpawnPointJson
 {
 	string className = "";
-	ref array<float> position = new array<float>;   // [x, y, z]; y is ignored when placeOnSurface = 1
+	int placeOnSurface = 1;                         // 1 = stand on the terrain (y ignored); 0 = use y as given
+	ref array<float> position = new array<float>;   // [x, y, z]; y <= 0 always snaps to the ground
 	float yaw = 0;
 	string comment = "";
 	int enabled = 1;
@@ -51,13 +56,11 @@ class PNV_SpawnPointJson
 
 class PNV_NpcSpawnsJson
 {
-	int placeOnSurface = 1;
 	ref array<ref PNV_SpawnPointJson> npcs = new array<ref PNV_SpawnPointJson>;
 }
 
 class PNV_CrateSpawnsJson
 {
-	int placeOnSurface = 1;
 	int persistent = 0;
 	ref array<ref PNV_SpawnPointJson> crates = new array<ref PNV_SpawnPointJson>;
 }
@@ -165,7 +168,7 @@ class PNV_SpawnManager
 			if (!GetGame().ConfigIsExisting("CfgVehicles " + p.className + " PNVDialogue"))
 				Print("[PNV_Spawns] WARNING " + label + ": no PNVDialogue block - it will have no Talk action, and if it derives from a survivor the playable-list filter does not cover it.");
 
-			if (SpawnOne(p, data.placeOnSurface != 0, false, label))
+			if (SpawnOne(p, false, label))
 				placed++;
 		}
 		return placed;
@@ -192,7 +195,7 @@ class PNV_SpawnManager
 			if (!GetGame().IsKindOf(p.className, "LockableContainer_Base"))
 				Print("[PNV_Spawns] WARNING " + label + ": not a LockableContainer_Base - it will spawn, but it is not a lockable crate.");
 
-			if (SpawnOne(p, data.placeOnSurface != 0, persistent, label))
+			if (SpawnOne(p, persistent, label))
 				placed++;
 		}
 		return placed;
@@ -217,7 +220,7 @@ class PNV_SpawnManager
 	 * Place one entry. Returns the new object, or null when the entry was skipped
 	 * (bad position, or something of that class already stands there).
 	 */
-	protected static Object SpawnOne(PNV_SpawnPointJson p, bool placeOnSurface, bool persistent, string label)
+	protected static Object SpawnOne(PNV_SpawnPointJson p, bool persistent, string label)
 	{
 		if (!p.position || p.position.Count() != 3)
 		{
@@ -231,7 +234,9 @@ class PNV_SpawnManager
 			Print("[PNV_Spawns] SKIP " + label + ": position is still 0 0 0");
 			return null;
 		}
-		if (placeOnSurface || pos[1] <= 0)
+		// Per row: placeOnSurface = 1 stands the object on the terrain; 0 keeps the typed height
+		// (upper floors, roofs). A height of 0 or below always means "on the ground".
+		if (p.placeOnSurface != 0 || pos[1] <= 0)
 			pos[1] = GetGame().SurfaceY(pos[0], pos[2]);
 
 		if (AlreadyThere(p.className, pos))
