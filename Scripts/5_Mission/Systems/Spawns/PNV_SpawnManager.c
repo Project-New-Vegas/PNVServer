@@ -1,0 +1,285 @@
+//============================================================
+// PNV static spawns  (server)
+//
+// Admins place dialogue / trade NPCs and lockable loot crates by coordinates in two
+// JSON files under the server profile. Both are (re)created on every server start:
+//
+//   $profile:ProjectNewVegas/Spawns/npcs.json
+//   {
+//       "placeOnSurface": 1,          // 1 = ignore the stored Y and snap to the ground
+//       "npcs": [
+//           { "className": "PNV_NPC_Ringo", "position": [ 3702.5, 0, 5992.1 ],
+//             "yaw": 180, "comment": "Prospector Saloon", "enabled": 1 }
+//       ]
+//   }
+//
+//   $profile:ProjectNewVegas/Spawns/crates.json
+//   {
+//       "placeOnSurface": 1,
+//       "persistent": 0,              // 0 = fresh, locked, empty crate every restart
+//                                     // 1 = the CE saves the crate (lock state + loot) and
+//                                     //     the spawner skips it while it still exists
+//       "crates": [
+//           { "className": "PNV_Containers_MillitaryCrate", "position": [ 3710, 0, 5990 ],
+//             "yaw": 90, "comment": "behind the bar", "enabled": 1 }
+//       ]
+//   }
+//
+// Every entry is checked before it spawns: the class has to exist in CfgVehicles,
+// an NPC is expected to carry a PNVDialogue block (otherwise it has no Talk action and
+// - if it derives from a survivor - the playable-list filter does not protect it),
+// a crate is expected to derive from LockableContainer_Base. Anything already standing
+// at the spot with the same class is left alone, so re-running the spawner (or a CE
+// restore of a persistent crate) never doubles up.
+//
+// The same two files are edited by PNV Dialogue Forge (Spawns tabs), which knows the
+// NPC and crate classes from the mod and validates coordinates before saving.
+//============================================================
+
+static const string PNV_SPAWNS_FOLDER      = "$profile:ProjectNewVegas/Spawns";
+static const string PNV_NPC_SPAWNS_FILE    = "$profile:ProjectNewVegas/Spawns/npcs.json";
+static const string PNV_CRATE_SPAWNS_FILE  = "$profile:ProjectNewVegas/Spawns/crates.json";
+
+class PNV_SpawnPointJson
+{
+	string className = "";
+	ref array<float> position = new array<float>;   // [x, y, z]; y is ignored when placeOnSurface = 1
+	float yaw = 0;
+	string comment = "";
+	int enabled = 1;
+}
+
+class PNV_NpcSpawnsJson
+{
+	int placeOnSurface = 1;
+	ref array<ref PNV_SpawnPointJson> npcs = new array<ref PNV_SpawnPointJson>;
+}
+
+class PNV_CrateSpawnsJson
+{
+	int placeOnSurface = 1;
+	int persistent = 0;
+	ref array<ref PNV_SpawnPointJson> crates = new array<ref PNV_SpawnPointJson>;
+}
+
+class PNV_SpawnManager
+{
+	static const float DEDUPE_RADIUS = 0.5;
+
+	// ------------------------------------------------------------ entry point
+
+	static void SpawnAll()
+	{
+		if (!GetGame() || !GetGame().IsServer())
+			return;
+
+		EnsureFolder();
+
+		int npcs = SpawnNpcs();
+		int crates = SpawnCrates();
+		Print("[PNV_Spawns] done: " + npcs.ToString() + " NPC(s), " + crates.ToString() + " crate(s) placed");
+	}
+
+	// ------------------------------------------------------------ files
+
+	protected static void EnsureFolder()
+	{
+		if (!FileExist("$profile:ProjectNewVegas"))
+			MakeDirectory("$profile:ProjectNewVegas");
+		if (!FileExist(PNV_SPAWNS_FOLDER))
+			MakeDirectory(PNV_SPAWNS_FOLDER);
+	}
+
+	protected static PNV_NpcSpawnsJson LoadNpcFile()
+	{
+		PNV_NpcSpawnsJson data = new PNV_NpcSpawnsJson();
+		string err;
+		if (!FileExist(PNV_NPC_SPAWNS_FILE))
+		{
+			// A disabled example so admins see the shape of an entry.
+			PNV_SpawnPointJson example = new PNV_SpawnPointJson();
+			example.className = "PNV_NPC_Ringo";
+			example.position.Insert(0);
+			example.position.Insert(0);
+			example.position.Insert(0);
+			example.comment = "Example - set the position, then enabled = 1";
+			example.enabled = 0;
+			data.npcs.Insert(example);
+			if (!JsonFileLoader<PNV_NpcSpawnsJson>.SaveFile(PNV_NPC_SPAWNS_FILE, data, err))
+				Print("[PNV_Spawns] could not write default npcs.json -> " + err);
+			return data;
+		}
+		if (!JsonFileLoader<PNV_NpcSpawnsJson>.LoadFile(PNV_NPC_SPAWNS_FILE, data, err))
+		{
+			Print("[PNV_Spawns] npcs.json parse error -> " + err);
+			return null;
+		}
+		return data;
+	}
+
+	protected static PNV_CrateSpawnsJson LoadCrateFile()
+	{
+		PNV_CrateSpawnsJson data = new PNV_CrateSpawnsJson();
+		string err;
+		if (!FileExist(PNV_CRATE_SPAWNS_FILE))
+		{
+			PNV_SpawnPointJson example = new PNV_SpawnPointJson();
+			example.className = "PNV_Containers_MillitaryCrate";
+			example.position.Insert(0);
+			example.position.Insert(0);
+			example.position.Insert(0);
+			example.comment = "Example - set the position, then enabled = 1";
+			example.enabled = 0;
+			data.crates.Insert(example);
+			if (!JsonFileLoader<PNV_CrateSpawnsJson>.SaveFile(PNV_CRATE_SPAWNS_FILE, data, err))
+				Print("[PNV_Spawns] could not write default crates.json -> " + err);
+			return data;
+		}
+		if (!JsonFileLoader<PNV_CrateSpawnsJson>.LoadFile(PNV_CRATE_SPAWNS_FILE, data, err))
+		{
+			Print("[PNV_Spawns] crates.json parse error -> " + err);
+			return null;
+		}
+		return data;
+	}
+
+	// ------------------------------------------------------------ spawning
+
+	protected static int SpawnNpcs()
+	{
+		PNV_NpcSpawnsJson data = LoadNpcFile();
+		if (!data || !data.npcs)
+			return 0;
+
+		int placed = 0;
+		for (int i = 0; i < data.npcs.Count(); i++)
+		{
+			PNV_SpawnPointJson p = data.npcs.Get(i);
+			if (!p || p.enabled == 0)
+				continue;
+
+			string label = "npcs.json #" + (i + 1).ToString() + " (" + p.className + ")";
+			if (!ClassExists(p.className, label))
+				continue;
+
+			if (!GetGame().ConfigIsExisting("CfgVehicles " + p.className + " PNVDialogue"))
+				Print("[PNV_Spawns] WARNING " + label + ": no PNVDialogue block - it will have no Talk action, and if it derives from a survivor the playable-list filter does not cover it.");
+
+			if (SpawnOne(p, data.placeOnSurface != 0, false, label))
+				placed++;
+		}
+		return placed;
+	}
+
+	protected static int SpawnCrates()
+	{
+		PNV_CrateSpawnsJson data = LoadCrateFile();
+		if (!data || !data.crates)
+			return 0;
+
+		bool persistent = data.persistent != 0;
+		int placed = 0;
+		for (int i = 0; i < data.crates.Count(); i++)
+		{
+			PNV_SpawnPointJson p = data.crates.Get(i);
+			if (!p || p.enabled == 0)
+				continue;
+
+			string label = "crates.json #" + (i + 1).ToString() + " (" + p.className + ")";
+			if (!ClassExists(p.className, label))
+				continue;
+
+			if (!GetGame().IsKindOf(p.className, "LockableContainer_Base"))
+				Print("[PNV_Spawns] WARNING " + label + ": not a LockableContainer_Base - it will spawn, but it is not a lockable crate.");
+
+			if (SpawnOne(p, data.placeOnSurface != 0, persistent, label))
+				placed++;
+		}
+		return placed;
+	}
+
+	protected static bool ClassExists(string className, string label)
+	{
+		if (className == "")
+		{
+			Print("[PNV_Spawns] SKIP " + label + ": empty className");
+			return false;
+		}
+		if (!GetGame().ConfigIsExisting("CfgVehicles " + className))
+		{
+			Print("[PNV_Spawns] SKIP " + label + ": class is not in CfgVehicles (typo, or the mod PBO does not contain it)");
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Place one entry. Returns the new object, or null when the entry was skipped
+	 * (bad position, or something of that class already stands there).
+	 */
+	protected static Object SpawnOne(PNV_SpawnPointJson p, bool placeOnSurface, bool persistent, string label)
+	{
+		if (!p.position || p.position.Count() != 3)
+		{
+			Print("[PNV_Spawns] SKIP " + label + ": position must be [x, y, z]");
+			return null;
+		}
+
+		vector pos = Vector(p.position.Get(0), p.position.Get(1), p.position.Get(2));
+		if (pos[0] == 0 && pos[2] == 0)
+		{
+			Print("[PNV_Spawns] SKIP " + label + ": position is still 0 0 0");
+			return null;
+		}
+		if (placeOnSurface || pos[1] <= 0)
+			pos[1] = GetGame().SurfaceY(pos[0], pos[2]);
+
+		if (AlreadyThere(p.className, pos))
+		{
+			Print("[PNV_Spawns] keep " + label + ": already present at " + pos.ToString());
+			return null;
+		}
+
+		// Same recipe as vanilla's ObjectSpawner: full setup, physics, navmesh update,
+		// and - unless the admin asked for persistence - no lifetime and no CE record,
+		// so the object simply disappears with the server and is rebuilt next start.
+		int flags = ECE_SETUP | ECE_UPDATEPATHGRAPH | ECE_CREATEPHYSICS | ECE_KEEPHEIGHT | ECE_NOLIFETIME | ECE_DYNAMIC_PERSISTENCY;
+		if (persistent)
+		{
+			flags &= ~ECE_DYNAMIC_PERSISTENCY;
+			flags &= ~ECE_NOLIFETIME;
+		}
+
+		Object obj = GetGame().CreateObjectEx(p.className, pos, flags, RF_IGNORE);
+		if (!obj)
+		{
+			Print("[PNV_Spawns] FAILED " + label + ": CreateObjectEx returned null");
+			return null;
+		}
+
+		obj.SetPosition(pos);
+		obj.SetOrientation(Vector(p.yaw, 0, 0));
+
+		string note = "";
+		if (p.comment != "")
+			note = " - " + p.comment;
+		Print("[PNV_Spawns] placed " + label + " at " + pos.ToString() + " yaw " + p.yaw.ToString() + note);
+		return obj;
+	}
+
+	//! True when an object of this class already stands within DEDUPE_RADIUS of pos
+	//! (a CE-restored persistent crate, or a second run of the spawner).
+	protected static bool AlreadyThere(string className, vector pos)
+	{
+		array<Object> objects = new array<Object>;
+		array<CargoBase> cargos = new array<CargoBase>;
+		GetGame().GetObjectsAtPosition3D(pos, DEDUPE_RADIUS, objects, cargos);
+		for (int i = 0; i < objects.Count(); i++)
+		{
+			Object o = objects.Get(i);
+			if (o && o.GetType() == className)
+				return true;
+		}
+		return false;
+	}
+}
