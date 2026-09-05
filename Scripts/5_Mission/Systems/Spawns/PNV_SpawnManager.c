@@ -14,6 +14,10 @@
 //
 //   placeOnSurface is per row: 1 = ignore the stored Y and stand on the terrain (the usual
 //   case); 0 = use the Y exactly, for an upper floor or a roof (a Y of 0 still snaps).
+//   Optional per NPC row: "gear": ["PNV_Uniforms_...", "GP5GasMask"] is created in the
+//   NPC's inventory (clothing to its slot, other items into whatever it wears) and
+//   "hands": "PNV_Weapons_..." is put in its hands. Crate rows may add "pitch" and
+//   "roll" (degrees) next to "yaw" to tilt a crate on a slope.
 //   {
 //       ]
 //   }
@@ -52,6 +56,10 @@ class PNV_SpawnPointJson
 	float yaw = 0;
 	string comment = "";
 	int enabled = 1;
+	float pitch = 0;                                // crates on slopes; characters stay upright
+	float roll = 0;
+	ref array<string> gear = new array<string>;     // NPCs: item classes created in the inventory
+	string hands = "";                              // NPCs: item class held in the hands
 }
 
 class PNV_NpcSpawnsJson
@@ -168,8 +176,12 @@ class PNV_SpawnManager
 			if (!GetGame().ConfigIsExisting("CfgVehicles " + p.className + " PNVDialogue"))
 				Print("[PNV_Spawns] WARNING " + label + ": no PNVDialogue block - it will have no Talk action, and if it derives from a survivor the playable-list filter does not cover it.");
 
-			if (SpawnOne(p, false, label))
+			Object npc = SpawnOne(p, false, label);
+			if (npc)
+			{
 				placed++;
+				ApplyGear(npc, p, label);
+			}
 		}
 		return placed;
 	}
@@ -263,13 +275,66 @@ class PNV_SpawnManager
 		}
 
 		obj.SetPosition(pos);
-		obj.SetOrientation(Vector(p.yaw, 0, 0));
+		obj.SetOrientation(Vector(p.yaw, p.pitch, p.roll));
 
 		string note = "";
 		if (p.comment != "")
 			note = " - " + p.comment;
 		Print("[PNV_Spawns] placed " + label + " at " + pos.ToString() + " yaw " + p.yaw.ToString() + note);
 		return obj;
+	}
+
+	//! Fill an NPC's inventory from its row: every gear class goes to its clothing slot or
+	//! into the cargo of what it already wears; `hands` ends up held. Unknown classes are
+	//! reported and skipped, so one typo never stops the rest of the outfit.
+	protected static void ApplyGear(Object obj, PNV_SpawnPointJson p, string label)
+	{
+		EntityAI owner = EntityAI.Cast(obj);
+		if (!owner)
+			return;
+		if (p.gear)
+		{
+			for (int i = 0; i < p.gear.Count(); i++)
+			{
+				string cls = p.gear.Get(i);
+				if (cls == "")
+					continue;
+				if (!ItemClassExists(cls))
+				{
+					Print("[PNV_Spawns] WARNING " + label + ": gear '" + cls + "' is not an item class - skipped");
+					continue;
+				}
+				EntityAI item = owner.GetInventory().CreateInInventory(cls);
+				if (!item)
+					Print("[PNV_Spawns] WARNING " + label + ": no room for gear '" + cls + "' (wear something with cargo first, or a slot is taken)");
+			}
+		}
+		if (p.hands != "")
+		{
+			Man man = Man.Cast(obj);
+			if (!man)
+			{
+				Print("[PNV_Spawns] WARNING " + label + ": 'hands' is set but the object is not a character");
+				return;
+			}
+			if (!ItemClassExists(p.hands))
+			{
+				Print("[PNV_Spawns] WARNING " + label + ": hands '" + p.hands + "' is not an item class - skipped");
+				return;
+			}
+			EntityAI held = man.GetHumanInventory().CreateInHands(p.hands);
+			if (!held)
+				Print("[PNV_Spawns] WARNING " + label + ": could not put '" + p.hands + "' in hands");
+		}
+	}
+
+	protected static bool ItemClassExists(string cls)
+	{
+		if (GetGame().ConfigIsExisting("CfgVehicles " + cls))
+			return true;
+		if (GetGame().ConfigIsExisting("CfgWeapons " + cls))
+			return true;
+		return GetGame().ConfigIsExisting("CfgMagazines " + cls);
 	}
 
 	//! True when an object of this class already stands within DEDUPE_RADIUS of pos
