@@ -47,11 +47,43 @@
 //
 // ClientNewEventTypeID is deliberately NOT handled: its params carry the identity,
 // position and serializer rather than the entity, so there is nothing to repair
-// here. New characters are already protected by vanilla's ListAvailableCharacters()
-// validation in MissionServer.OnClientNewEvent.
+// here. New characters are protected upstream instead:
+//   layer 1 - PNV/Scripts/3_Game/Dialogue/PNV_PlayableCharacterFilter.c removes the
+//             NPC types from the playable list the moment the engine builds it, so
+//             CreateRandomPlayer() and the OnClientNewEvent whitelist never see them;
+//   layer 2 - the CreateCharacter override below substitutes a real survivor if an
+//             NPC type reaches character creation anyway (stale client build, spawn
+//             preset naming one, a future code path). It should never fire; when it
+//             does, its Print line is the proof that layer 1 has a hole.
+// This file is layer 3: repair of characters already persisted as NPC types.
 //============================================================
 modded class MissionServer
 {
+	/**
+	 * Layer 2: the single choke point every new-character path ends in (random pick,
+	 * menu choice, spawn presets). Never let an NPC type through it.
+	 */
+	override PlayerBase CreateCharacter(PlayerIdentity identity, vector pos, ParamsReadContext ctx, string characterName)
+	{
+		if (PNV_CharCreatorServer.IsNpcType(characterName))
+		{
+			bool male = GetGame().IsKindOf(characterName, "SurvivorMale_Base");
+			string replacement = PNV_SafeSurvivorType(male);
+
+			string uid = "<no identity>";
+			if (identity)
+				uid = identity.GetId();
+
+			string msg = "[PNV_NpcGuard] CreateCharacter asked for NPC type " + characterName + " for " + uid;
+			msg = msg + " -- substituting " + replacement + ". The playable-list filter should have prevented this; check PNV_PlayableCharacterFilter.";
+			Print(msg);
+
+			characterName = replacement;
+		}
+
+		return super.CreateCharacter(identity, pos, ctx, characterName);
+	}
+
 	override void OnEvent(EventType eventTypeId, Param params)
 	{
 		Param effectiveParams = params;
