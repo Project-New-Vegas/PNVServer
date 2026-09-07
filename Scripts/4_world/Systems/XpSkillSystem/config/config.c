@@ -5,6 +5,9 @@ class PnvServerConfigModel
     int xpKillInfected = 60;
     int xpKillAnimal = 50;
     int xpKillPlayer = 500;
+    //  AI survivor bots. They are PlayerBase, so without their own value they
+    //  silently paid the full xpKillPlayer bounty.
+    int xpKillBot = 100;
     //  just for testing
     int xpFireGun = 0;
 

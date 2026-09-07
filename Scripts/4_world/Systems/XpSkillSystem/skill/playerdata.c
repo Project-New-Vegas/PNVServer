@@ -144,6 +144,11 @@ class PnvPlayerDataServer {
     // player sent updated skill data from the ui
     void UpdateSkillData(PlayerIdentity playerIdentity, PnvServerSkillData skillData)
     {
+        if (!playerIdentity)
+        {
+            return;
+        }
+
         string playerId = playerIdentity.GetId();
         PnvServerPlayerData playerData = GetPlayerData(playerIdentity);
         if (!playerData)
@@ -217,6 +222,11 @@ class PnvPlayerDataServer {
     // player sent updated special data from the ui
     void UpdateSpecialData(PlayerIdentity playerIdentity, PnvServerSpecialData specialData)
     {
+        if (!playerIdentity)
+        {
+            return;
+        }
+
         string playerId = playerIdentity.GetId();
         PnvServerPlayerData playerData = GetPlayerData(playerIdentity);
         if (!playerData)
@@ -272,8 +282,20 @@ class PnvPlayerDataServer {
 
     // the server registered an xp event for a player
     void AddXP(PlayerBase player, int baseXP) {
-        string playerId = player.GetIdentity().GetId();
-        PnvServerPlayerData playerData = GetPlayerData(player.GetIdentity());
+        if (!player)
+        {
+            return;
+        }
+
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot add XP: no identity.");
+            return;
+        }
+
+        string playerId = identity.GetId();
+        PnvServerPlayerData playerData = GetPlayerData(identity);
         if (!playerData)
         {
             PnvServerSkillSystemLogger.Log("Cannot add XP to player: " + playerId);
@@ -336,17 +358,45 @@ class PnvPlayerDataServer {
 
     void ResetPlayerData(PlayerBase player)
     {
-        PnvServerSkillSystemLogger.Log("Resetting player data of player: " + player.GetIdentity().GetId());
-        PnvServerPlayerData playerData = new PnvServerPlayerData(player.GetIdentity().GetName());
-        SavePlayerData(player.GetIdentity().GetId(), playerData);
+        if (!player)
+        {
+            return;
+        }
+
+        // Resolve the identity once. It is frequently null inside EEKilled, and
+        // the three separate derefs here were the largest single source of
+        // exceptions in the server log.
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot reset player data: no identity on the dying player.");
+            return;
+        }
+
+        string playerId = identity.GetId();
+        PnvServerSkillSystemLogger.Log("Resetting player data of player: " + playerId);
+        PnvServerPlayerData playerData = new PnvServerPlayerData(identity.GetName());
+        SavePlayerData(playerId, playerData);
         SendPlayerData(player);
     }
 
     // send the current player data to a player - the player data on the client will be overridden
     void SendPlayerData(PlayerBase player)
     {
-        string playerId = player.GetIdentity().GetId();
-        PnvServerPlayerData playerData = GetPlayerData(player.GetIdentity());
+        if (!player)
+        {
+            return;
+        }
+
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity)
+        {
+            PnvServerSkillSystemLogger.Log("Cannot send player data: no identity.");
+            return;
+        }
+
+        string playerId = identity.GetId();
+        PnvServerPlayerData playerData = GetPlayerData(identity);
         if (!playerData)
         {
             PnvServerSkillSystemLogger.Log("Cannot Send player data to player: " + playerId);
@@ -354,7 +404,7 @@ class PnvPlayerDataServer {
         }
 
         auto playerDataParams = new Param1<PnvServerPlayerData>(playerData);
-        GetGame().RPCSingleParam(player, PNV_SERVER_PLAYER_DATA_TYPE, playerDataParams, true, player.GetIdentity());
+        GetGame().RPCSingleParam(player, PNV_SERVER_PLAYER_DATA_TYPE, playerDataParams, true, identity);
         PnvServerSkillSystemLogger.Log("Sent player data to player: " + playerId);
     }
 
@@ -373,6 +423,16 @@ class PnvPlayerDataServer {
     
     PnvServerPlayerData GetPlayerData(PlayerIdentity playerIdentity)
     {
+        // Callers pass X.GetIdentity() directly and an identity can legitimately
+        // be gone: a disconnecting player, or a body still taking damage after
+        // death. Dereferencing it here threw before the caller's own !data check
+        // could help, which is where the endurance damage reduction was silently
+        // being skipped.
+        if (!playerIdentity)
+        {
+            return null;
+        }
+
         if (!m_PlayerToPlayerData.Contains(playerIdentity.GetId()))
         {
             LoadPlayerData(playerIdentity.GetId());
@@ -429,3 +489,42 @@ class PnvPlayerDataServer {
         }
     }
 };
+
+//============================================================
+// Is this entity a genuine, client-controlled player character?
+//
+// The admin menu (VPPAdminTools) spawns vanilla SurvivorM_* bots, and those ARE
+// PlayerBase, so every `modded class PlayerBase` hook in this mod fires for them
+// too. That is how killing an admin-spawned "survivor_mierk" wiped the KILLER:
+// the bot's EEKilled ran our death-reset, and the bot reports an identity that
+// does not belong to it, so the reset landed on a live player's save data.
+//
+// Two things must both hold. The entity needs an identity at all (a plain AI bot
+// has none), and that identity must currently be controlling THIS entity. A bot
+// echoing somebody else's identity fails the second test, because
+// identity.GetPlayer() returns that person's real character, not the bot.
+//============================================================
+class PnvServerPlayerCheck
+{
+    static bool IsRealPlayer(PlayerBase player)
+    {
+        if (!player)
+        {
+            return false;
+        }
+
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity)
+        {
+            return false;
+        }
+
+        PlayerBase controlled = PlayerBase.Cast(identity.GetPlayer());
+        if (!controlled || controlled != player)
+        {
+            return false;
+        }
+
+        return true;
+    }
+}

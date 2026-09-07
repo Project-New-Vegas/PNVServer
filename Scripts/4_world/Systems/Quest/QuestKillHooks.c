@@ -45,12 +45,19 @@ modded class PlayerBase
     override void EEKilled(Object killer)
     {
         super.EEKilled(killer);
-        if (GetGame().IsServer())
-        {
-            PlayerIdentity id = GetIdentity();
-            if (id)
-                QuestServer.WipePlayer(id, id.GetId());
-        }
+        if (!GetGame().IsServer())
+            return;
+
+        // Same trap as the XP death reset. Admin-spawned SurvivorM_* bots are
+        // PlayerBase, so this hook fires on their death too, and an `if (id)`
+        // check is not enough: a bot can report an identity that belongs to
+        // somebody else, which wiped that live player's quest progress.
+        if (!PnvServerPlayerCheck.IsRealPlayer(this))
+            return;
+
+        PlayerIdentity id = GetIdentity();
+        if (id)
+            QuestServer.WipePlayer(id, id.GetId());
     }
 }
 
