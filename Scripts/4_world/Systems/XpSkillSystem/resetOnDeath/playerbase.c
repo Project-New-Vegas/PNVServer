@@ -31,8 +31,9 @@ modded class PlayerBase
                 claimedId = claimed.GetId();
             }
 
-            PnvServerSkillSystemLogger.Log("Death reset skipped for " + GetType()
-                + " (not a client-controlled character). It claimed identity: " + claimedId);
+            string skipMsg = "Death reset skipped for " + GetType();
+            skipMsg = skipMsg + " (not a client-controlled character). It claimed identity: " + claimedId;
+            PnvServerSkillSystemLogger.Log(skipMsg);
             return;
         }
 
