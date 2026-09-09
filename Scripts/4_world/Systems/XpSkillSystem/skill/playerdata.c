@@ -499,11 +499,36 @@ class PnvPlayerDataServer {
 // the bot's EEKilled ran our death-reset, and the bot reports an identity that
 // does not belong to it, so the reset landed on a live player's save data.
 //
-// Two things must both hold. The entity needs an identity at all (a plain AI bot
-// has none), and that identity must currently be controlling THIS entity. A bot
-// echoing somebody else's identity fails the second test, because
-// identity.GetPlayer() returns that person's real character, not the bot.
+// The first version of this test compared identity.GetPlayer() with the dying
+// entity. That failed on live servers for REAL players (2026-09-09: no XP for a
+// player kill, and by the same gate no death reset and no quest wipe), so the
+// identity is not a reliable witness at death time.
+//
+// The test now uses something only a real client ever does: pass through
+// MissionServer.InvokeOnConnect, which the engine drives from the client's
+// ClientNew / ClientReady events and which calls PlayerBase.OnConnect() on the
+// character it just handed to that client. Respawns and reconnects raise
+// ClientReady again for the new body, so every client character is marked.
+// A bot is created by script and never gets a ClientReady event, so it is
+// never marked, whatever identity it happens to report.
 //============================================================
+modded class PlayerBase
+{
+    //! Server-side only. True once this body was handed to a connected client.
+    protected bool m_PNV_ClientCharacter;
+
+    override void OnConnect()
+    {
+        super.OnConnect();
+        m_PNV_ClientCharacter = true;
+    }
+
+    bool PNV_IsClientCharacter()
+    {
+        return m_PNV_ClientCharacter;
+    }
+}
+
 class PnvServerPlayerCheck
 {
     static bool IsRealPlayer(PlayerBase player)
@@ -513,18 +538,6 @@ class PnvServerPlayerCheck
             return false;
         }
 
-        PlayerIdentity identity = player.GetIdentity();
-        if (!identity)
-        {
-            return false;
-        }
-
-        PlayerBase controlled = PlayerBase.Cast(identity.GetPlayer());
-        if (!controlled || controlled != player)
-        {
-            return false;
-        }
-
-        return true;
+        return player.PNV_IsClientCharacter();
     }
 }

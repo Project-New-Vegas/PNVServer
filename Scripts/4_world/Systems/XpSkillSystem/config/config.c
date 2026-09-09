@@ -68,15 +68,28 @@ class PnvServerConfig
         // load
         if (FileExist(filePath))
         {
+            // Construct BEFORE loading, as vanilla CfgGameplayHandler does. The
+            // serializer only overwrites members present in the file, so a key the
+            // file predates keeps its class default. Passing a null reference let
+            // the serializer build the object itself, and keys missing from an
+            // older JSON came back as 0: after xpKillBot was added (2026-09-08),
+            // servers still running the previous JSON paid 0 XP for bot kills.
+            m_Config = new PnvServerConfigModel();
             if (JsonFileLoader<PnvServerConfigModel>.LoadFile(filePath, m_Config, error))
             {
                 PnvServerSkillSystemLogger.Log("Server config loaded.");
+
+                // Write it back so any key added since the file was created shows
+                // up in the file with its default, where the admin can see it.
+                if (!JsonFileLoader<PnvServerConfigModel>.SaveFile(filePath, m_Config, error))
+                {
+                    PnvServerSkillSystemLogger.Log("Error re-saving server config: " + error);
+                }
                 return;
             }
-            else
-            {
-                PnvServerSkillSystemLogger.Log("Error loading server config: " + error);
-            }
+
+            PnvServerSkillSystemLogger.Log("Error loading server config: " + error);
+            m_Config = null;
         }
 
         // create
