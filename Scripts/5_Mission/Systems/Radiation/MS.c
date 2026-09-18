@@ -27,6 +27,7 @@ modded class MissionServer
 
 		WreckRadiation555Config.UpgradeConfig("WreckRadiation.json", config_WRECKS);
 		GetDayZGame().SetNYWreckRadiationConfig(config_WRECKS);
+		PNV_WreckRadiationHook.Get().StartSweep();	// finds the listed map objects (a few cells per frame)
 
 		if (GetGame().IsServer())
         {
