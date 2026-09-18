@@ -25,7 +25,7 @@ modded class NY_RadiationMdfr extends ModifierBase
 					if(Math.RandomFloat01() <= GetNYRadConfig().radPainSoundChanceLow/100)
 						player.GetSymptomManager().QueueUpPrimarySymptom(SymptomIDs.SYMPTOM_PAIN_LIGHT);
 				}
-				else if(   player.GetRadHandler().GetRadStat().Get() >= GetNYRadConfig().stage2Threshold)	
+				else if(   player.GetRadHandler().GetRadStat().Get() > GetNYRadConfig().stage2Threshold)	
 				{	
 					if(Math.RandomFloat01() <= GetNYRadConfig().radPainSoundChanceHigh/100)
 						player.GetSymptomManager().QueueUpPrimarySymptom(SymptomIDs.SYMPTOM_PAIN_HEAVY);
@@ -57,8 +57,9 @@ modded class NY_RadiationMdfr extends ModifierBase
 				// COUGH
 				if(  player.GetRadHandler().GetRadStat().Get() >= GetNYRadConfig().stage1Threshold  ) ///// COUGH BLOOD
 				{
-					m_Time1 += deltaT;
- 					if ( m_Time1 >= m_NextEvent1 )
+					// upstream "Cough Start Timer" fix: the timer only advances between events, so the
+					// tick that fires a roll does not also count towards the next one
+					if ( m_Time1 >= m_NextEvent1 )
 					{
 						m_Time1 = 0;
 						m_NextEvent1 = Math.RandomFloatInclusive( GetNYRadConfig().stage1MinThreshold, GetNYRadConfig().stage1MaxThreshold );
@@ -69,6 +70,8 @@ modded class NY_RadiationMdfr extends ModifierBase
 							player.AddHealth( "", "Blood", -GetNYRadConfig().bloodLossCoughStage1 );
 						}
 					}
+					else
+						m_Time1 += deltaT;
  				}
 
 
@@ -130,7 +133,7 @@ modded class NY_RadiationMdfr extends ModifierBase
 				//DEATH
 				if(  player.GetRadHandler().GetRadStat().Get() >= GetNYRadConfig().stageCritical && GetNYRadConfig().enableStageCriticalDeath  )
 				{
-					if(Math.RandomFloat01() <= GetNYRadConfig().deathCriticalStagePerTick)
+					if(Math.RandomFloat01() <= GetNYRadConfig().deathCriticalStagePerTick/100)
 					player.SetHealth(0);	
 				}
 

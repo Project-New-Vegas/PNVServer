@@ -54,6 +54,7 @@ modded class PlayerBase
 			}
 
 			SetGeigerType(GetNYRadConfig().switchGeigerCounterSound);
+			SetGeigerCounterPercentageVariance(GetNYRadConfig().geigerCounterPercentageVariance);
 
 			Param1<ref array<vector>> srv_BOMBPOS = new Param1<ref array<vector>>( GetDayZGame().arrayBOMBINGLocations );
 			GetGame().RPCSingleParam(this, SYNCH_BOMBING_LOCATION, srv_BOMBPOS, true, this.GetIdentity() );
@@ -69,7 +70,9 @@ modded class PlayerBase
 		//---------- Geigeri -------------------//     
  		if(GetGame().IsServer() )
 		{
-			if( this.GetIsInRadTrigger() || artefactInsideRad > 0 )
+			// also while a bombing event runs and while a negative die-off charges the player
+			// (upstream): both change the outer reading without any zone around the player
+			if( this.GetIsInRadTrigger() || GetDayZGame().GetBombingEvent() || artefactInsideRad > 0 || ( GetNYRadConfig().enableDieOff && GetNYRadConfig().radAgentDieOffSpeedPerSEC < 0 && GetRadHandler().GetRadStat().Get() < 9999 ) )
 			{
  				if( timerinoCheckGeiger > 1 )
 				{
@@ -149,6 +152,9 @@ modded class PlayerBase
 			if(this.GetGeigerType() != GetNYRadConfig().switchGeigerCounterSound)
 				SetGeigerType(GetNYRadConfig().switchGeigerCounterSound);
 
+			if(GetGeigerCounterPercentageVariance() != GetNYRadConfig().geigerCounterPercentageVariance)
+				SetGeigerCounterPercentageVariance(GetNYRadConfig().geigerCounterPercentageVariance);
+
 			itemInvCheck = new array<EntityAI>;
 			this.GetInventory().EnumerateInventory(InventoryTraversalType.PREORDER, itemInvCheck);
 				
@@ -176,6 +182,12 @@ modded class PlayerBase
 							//GetGame().ChatPlayer("BEL GEIGER NELLO SLOT CINTURA");
 							retBuono = true;
  							break;
+						}
+						else if(cintura && CastTo(geiger,cintura.FindAttachmentBySlotName("Geiger"))  )
+						{
+							// belt slot (upstream addition): the lookup existed but was never consulted
+							retBuono = true;
+							break;
 						}
 						else if(inHands && CastTo(geiger,inHands  ))
 						{

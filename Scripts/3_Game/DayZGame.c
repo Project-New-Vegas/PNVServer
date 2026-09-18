@@ -26,6 +26,32 @@ modded class DayZGame
 		return m_NyClothConfig;
     }
 
+	//----FILTERS (FilterProtection.json)---------//
+	protected ref FilterProtectionConfig m_NyFilterConfig;
+
+	void SetNYFilterConfig(FilterProtectionConfig config2)
+	{
+		m_NyFilterConfig = config2;
+	}
+
+	FilterProtectionConfig GetNYFilterConfig()
+	{
+		return m_NyFilterConfig;
+	}
+
+	//----WRECKS (WreckRadiation.json)---------//
+	protected ref WreckRadiationConfig m_NyWreckConfig;
+
+	void SetNYWreckRadiationConfig(WreckRadiationConfig config3)
+	{
+		m_NyWreckConfig = config3;
+	}
+
+	WreckRadiationConfig GetNYWreckRadiationConfig()
+	{
+		return m_NyWreckConfig;
+	}
+
 	//--------BOMBING (Phase 4)-----------//
 	protected ref BombingTriggerConfig m_NyRadConfigBomb;
 	bool m_EventoBombing = false;

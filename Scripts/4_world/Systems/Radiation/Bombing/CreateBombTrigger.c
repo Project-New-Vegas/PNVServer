@@ -88,8 +88,22 @@ class BombingZone
 				rot = "0 0 0";
 			}
 
-			radWaste = PNV_RadOreBomb.Cast( GetGame().CreateObjectEx( "PNV_RadOreBomb", panelPos, ECE_NOPERSISTENCY_WORLD ) );
-			radWaste.SetAssoZone(1000);
+			// The waste item is what makes a bomb zone cleanable (burying it removes the zone). Panel
+			// bombs get one only when makeSingleBombingFromPanelCleanable is on, keyed by the first
+			// free slot from 1000 up so several panel bombs can coexist with the event zones (0..N).
+			int panelAssoZone = 1000;
+			if(GetBombingTrimConfig().makeSingleBombingFromPanelCleanable)
+			{
+				BombTrigger slotTrigger = GetRadBombMap.GetInstance().BombTriggers.Get(panelAssoZone);
+				while(slotTrigger)
+				{
+					panelAssoZone += 1;
+					slotTrigger = GetRadBombMap.GetInstance().BombTriggers.Get(panelAssoZone);
+				}
+
+				radWaste = PNV_RadOreBomb.Cast( GetGame().CreateObjectEx( "PNV_RadOreBomb", GetGroundOrRoofSpawnPos(panelPos), ECE_NOPERSISTENCY_WORLD ) );
+				radWaste.SetAssoZone(panelAssoZone);
+			}
 
 			RadExternalParticleCenter part = RadExternalParticleCenter.Cast(GetGame().CreateObjectEx("RadExternalParticleCenter", panelPos, ECE_NOPERSISTENCY_WORLD));
 
@@ -146,6 +160,14 @@ class BombingZone
 			trimSpawnNP[1] = trimSpawnNP[1] - (height/2);
 			trigger = BombTrigger.Cast(GetGame().CreateObject("BombTrigger", trimSpawnNP));
 
+			if(GetBombingTrimConfig().makeSingleBombingFromPanelCleanable)
+			{
+				// registered like an event zone so burying the waste removes trigger, centre and fog
+				GetRadBombMap.GetInstance().BombTriggers.Set(panelAssoZone, trigger);
+				GetRadBombMap.GetInstance().CenterEFXArray.Set(panelAssoZone, part);
+				GetRadBombMap.GetInstance().RadWasteBombArray.Set(panelAssoZone, radWaste);
+			}
+
 			if(bombIntensity == 1)
 			{
 				if(GetBombingTrimConfig().SelectedBombFromPanelRandomizeIntensity )
@@ -173,7 +195,7 @@ class BombingZone
 			trigger.SetRadius(radius);
 
 			if(GetNYRadConfig().enableParticlesRadZones)
-				CreateCircumferenceParticlesBOMB(panelPos, radius, true);
+				CreateCircumferenceParticlesBOMB(panelPos, radius, !GetBombingTrimConfig().makeSingleBombingFromPanelCleanable, panelAssoZone);
 
 			trigger.SetTriggerName("");
 			trigger.SetWholeOrScaled(		GetBombingTrimConfig().SelectedBombFromPanelWholeOrScaled			);
@@ -190,57 +212,7 @@ class BombingZone
 			vector blastCenter = panelPos;
 			blastCenter[1] = 0;
 
-			// --- blast kill / shock (players) ---
-			array<Man> players = {};
-			GetGame().GetPlayers(players);
-			foreach (Man man55: players)
-			{
-				PlayerBase player;
-				if( !Class.CastTo(player, man55) )
-					continue;
-
-				vector pFlat = player.GetPosition();
-				pFlat[1] = 0;
-				float pDist = vector.Distance(pFlat, blastCenter);
-
-				if( pDist < safeDistance )
-				{
-					if( !player.IsInTrapBomb())
-						player.SetHealth("", "Health", 0);	// reliable scripted kill (HeatDamage ammo is undefined in CfgAmmo)
-				}
-				else if( GetBombingTrimConfig().unconIfCloseToBombImpactNotProtected && pDist < unconDistance )
-				{
-					if( !player.IsInTrapBomb())
-						player.GiveShock(-shockValue);
-				}
-			}
-
-			// --- blast kill (creatures; rad-empowered ones exempt) ---
-			ref array<Object> nearest_zombies = new array<Object>();
-			ref array<CargoBase> output_zombies = new array<CargoBase>();
-			GetGame().GetObjectsAtPosition3D(panelPos, safeDistance, nearest_zombies, output_zombies);
-
-			for(int a = 0; a < nearest_zombies.Count(); a++)
-			{
-				Object nearest_object = nearest_zombies.Get(a);
-				if(nearest_object)
-				{
-					EntityAI nearest_entity = EntityAI.Cast(nearest_object);
-					if(nearest_entity && nearest_entity.IsInherited(ZombieBase) )
-					{
-						ZombieBase tutti = ZombieBase.Cast(nearest_entity);
-						if(tutti && !tutti.IsInTrapBombZombie())
-							tutti.SetHealth("", "Health", 0);
-					}
-
-					if(nearest_entity && nearest_entity.IsInherited(AnimalBase) )
-					{
-						AnimalBase tutti1 = AnimalBase.Cast(nearest_entity);
-						if(tutti1 && !tutti1.IsInTrapBombAnimal())
-							tutti1.SetHealth("", "Health", 0);
-					}
-				}
-			}
+			BlastRing(panelPos, blastCenter, safeDistance, unconDistance, shockValue);
 		}
 		else
 		{
@@ -278,7 +250,7 @@ class BombingZone
 				{
 					if(Math.RandomFloat01() <= cleanableR/100 )
 					{
-						radWaste = PNV_RadOreBomb.Cast( GetGame().CreateObjectEx( "PNV_RadOreBomb", pos.ToVector(), ECE_NOPERSISTENCY_WORLD ) );
+						radWaste = PNV_RadOreBomb.Cast( GetGame().CreateObjectEx( "PNV_RadOreBomb", GetGroundOrRoofSpawnPos(pos.ToVector()), ECE_NOPERSISTENCY_WORLD ) );
 						radWaste.SetAssoZone(i);
 						GetRadBombMap.GetInstance().RadWasteBombArray.Set(i,radWaste);
 					}
@@ -344,56 +316,173 @@ class BombingZone
 					float deadlyR = GetBombingTrimConfig().explosionsDeadlyRadiusAllMapBombed;
 					float unconR  = GetBombingTrimConfig().radiusFromCenterExcludedTheKillingRadiusAllMap;
 
-					// --- blast kill / shock (players) ---
-					array<Man> players1 = {};
-					GetGame().GetPlayers(players1);
-					foreach (Man man2: players1)
-					{
-						PlayerBase player1;
-						if( !Class.CastTo(player1, man2) )
-							continue;
-
-						vector pFlat1 = player1.GetPosition();
-						pFlat1[1] = 0;
-						float pDist1 = vector.Distance(pFlat1, blastCenter1);
-
-						if( pDist1 < deadlyR )
-						{
-							if( !player1.IsInTrapBomb())
-								player1.SetHealth("", "Health", 0);
-						}
-						else if( GetBombingTrimConfig().unconIfCloseToBombImpactNotProtected && pDist1 < unconR )
-						{
-							if( !player1.IsInTrapBomb())
-								player1.GiveShock(-GetBombingTrimConfig().ShockQuantityOnImpact);
-						}
-					}
-
-					// --- blast kill (creatures; rad-empowered ones exempt) ---
-					ref array<Object> nearest_zombies1 = new array<Object>();
-					ref array<CargoBase> output_zombies1 = new array<CargoBase>();
-					GetGame().GetObjectsAtPosition3D(pos.ToVector(), deadlyR, nearest_zombies1, output_zombies1);
-
-					for(int v = 0; v < nearest_zombies1.Count(); v++)
-					{
-						Object nearest_object1 = nearest_zombies1.Get(v);
-						if(nearest_object1 && nearest_object1.IsInherited(ZombieBase) )
-						{
-							ZombieBase tutti11 = ZombieBase.Cast(nearest_object1);
-							if(tutti11 && !tutti11.IsInTrapBombZombie())
-								tutti11.SetHealth("", "Health", 0);
-						}
-
-						if(nearest_object1 && nearest_object1.IsInherited(AnimalBase) )
-						{
-							AnimalBase tutti111 = AnimalBase.Cast(nearest_object1);
-							if(tutti111 && !tutti111.IsInTrapBombAnimal())
-								tutti111.SetHealth("", "Health", 0);
-						}
-					}
+					BlastRing(pos.ToVector(), blastCenter1, deadlyR, unconR, GetBombingTrimConfig().ShockQuantityOnImpact);
 				}
 			}
 		}
+	}
+
+	// Everything the impact ring does at one bomb site: kill / shock players, kill creatures,
+	// wreck vehicles, delete base-building parts - each behind its BombingTrim.json switch
+	// (upstream "damage to base buildings and vehicles"). impactPos is the surface impact point
+	// used for the object query; flatCenter is the same point with Y flattened so player
+	// distance is horizontal (see the notes at the call sites).
+	void BlastRing(vector impactPos, vector flatCenter, float deadlyR, float unconR, float shockValue)
+	{
+		BombingTrimConfig trim = GetBombingTrimConfig();
+
+		if(trim.enableKillPlayers)
+		{
+			array<Man> players = {};
+			GetGame().GetPlayers(players);
+			foreach (Man man: players)
+			{
+				PlayerBase player;
+				if( !Class.CastTo(player, man) )
+					continue;
+
+				vector pFlat = player.GetPosition();
+				pFlat[1] = 0;
+				float pDist = vector.Distance(pFlat, flatCenter);
+
+				if( pDist < deadlyR )
+				{
+					if( !player.IsInTrapBomb())
+						player.SetHealth("", "Health", 0);	// reliable scripted kill (HeatDamage ammo is undefined in CfgAmmo)
+				}
+				else if( trim.unconIfCloseToBombImpactNotProtected && pDist < unconR )
+				{
+					if( !player.IsInTrapBomb())
+						player.GiveShock(-shockValue);
+				}
+			}
+		}
+
+		if(!trim.enableKillZombies && !trim.enableKillAnimals && !trim.enableDestroyCars && !trim.enableDestroyBaseBuildings)
+			return;
+
+		array<Object> nearest = new array<Object>();
+		array<CargoBase> nearestCargo = new array<CargoBase>();
+		GetGame().GetObjectsAtPosition3D(impactPos, deadlyR, nearest, nearestCargo);
+
+		for(int a = 0; a < nearest.Count(); a++)
+		{
+			BlastHitObject(nearest.Get(a));
+		}
+	}
+
+	// One object caught in the blast ring. Rad-empowered creatures (CreatureBombGuards) are exempt as before.
+	void BlastHitObject(Object obj)
+	{
+		EntityAI ent = EntityAI.Cast(obj);
+		if(!ent)
+			return;
+
+		BombingTrimConfig trim = GetBombingTrimConfig();
+
+		if(ent.IsInherited(ZombieBase))
+		{
+			ZombieBase zed = ZombieBase.Cast(ent);
+			if(trim.enableKillZombies && zed && !zed.IsInTrapBombZombie())
+				zed.SetHealth("", "Health", 0);
+			return;
+		}
+
+		if(ent.IsInherited(AnimalBase))
+		{
+			AnimalBase animal = AnimalBase.Cast(ent);
+			if(trim.enableKillAnimals && animal && !animal.IsInTrapBombAnimal())
+				animal.SetHealth("", "Health", 0);
+			return;
+		}
+
+		if(ent.IsInherited(CarScript))
+		{
+			CarScript car = CarScript.Cast(ent);
+			// delayed: the fog burst created in this same tick saturates entity creation and the
+			// wheel -> ruined-wheel swap fails inside it (upstream note)
+			if(trim.enableDestroyCars && car)
+				GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(DestroyCarParts, 500, false, car);
+			return;
+		}
+
+		if(trim.enableDestroyBaseBuildings && ent.IsInherited(BaseBuildingBase))
+			ent.DeleteSafe();
+	}
+
+	// Wreck a vehicle caught in the blast: every wheel and spare ruined, engine ruined, the vital
+	// attachments (battery, radiator, plugs) ruined, doors damaged, then an explosion and a kick.
+	void DestroyCarParts(CarScript car)
+	{
+		if(!car)
+			return;
+
+		int wheelCount = car.WheelCount();
+		for (int h = 0; h < wheelCount; h++)
+		{
+			RuinCarAttachment(car.WheelGetEntity(h));
+		}
+
+		RuinSpareWheel(car, "V3SWheel_Spare_1");
+		RuinSpareWheel(car, "V3SWheel_Spare_2");
+		RuinSpareWheel(car, "NivaWheel_Spare_1");
+		RuinSpareWheel(car, "CivSedanWheel_Spare_1");
+		RuinSpareWheel(car, "Truck_01_Wheel_Spare_1");
+		RuinSpareWheel(car, "Truck_01_Wheel_Spare_2");
+		RuinSpareWheel(car, "Hatchback_02_Wheel_Spare_1");
+		RuinSpareWheel(car, "Sedan_02_Wheel_Spare_1");
+		RuinSpareWheel(car, "Offroad_02_Wheel_Spare_1");
+
+		if(car.GetEngineHealth() > GameConstants.DAMAGE_RUINED_VALUE)
+		{
+			car.SetHealth("Engine", "Health", GameConstants.DAMAGE_RUINED_VALUE);
+			car.SetEngineZoneReceivedHit(true);
+		}
+
+		// the vehicle checks these parts' own health, so they are ruined directly rather than
+		// through a car damage zone (upstream uses zone names, which not every vehicle defines)
+		RuinCarAttachment(car.GetBattery());
+		RuinCarAttachment(car.GetInventory().FindAttachment(InventorySlots.GetSlotIdFromString("CarRadiator")));
+		RuinCarAttachment(car.GetInventory().FindAttachment(InventorySlots.GetSlotIdFromString("SparkPlug")));
+		RuinCarAttachment(car.GetInventory().FindAttachment(InventorySlots.GetSlotIdFromString("GlowPlug")));
+
+		array<EntityAI> carItems = new array<EntityAI>();
+		car.GetInventory().EnumerateInventory(InventoryTraversalType.INORDER, carItems);
+		for (int j = 0; j < carItems.Count(); j++)
+		{
+			CarDoor door = CarDoor.Cast(carItems.Get(j));
+			if(door)
+				door.AddHealth("", "Health", -1000);
+		}
+
+		car.Explode(DamageType.EXPLOSION, "Dummy_Heavy");
+		dBodyApplyImpulseAt(car, Vector(0, 53, 0), car.GetPosition());
+	}
+
+	void RuinCarAttachment(EntityAI part)
+	{
+		if(part && !part.IsRuined())
+			part.SetHealth("", "Health", GameConstants.DAMAGE_RUINED_VALUE);
+	}
+
+	void RuinSpareWheel(CarScript car, string slotName)
+	{
+		RuinCarAttachment(car.GetInventory().FindAttachment(InventorySlots.GetSlotIdFromString(slotName)));
+	}
+
+	// Keeps the Y of a point that is clearly above the terrain (roof, upper floor) and snaps
+	// anything else to the ground, so waste does not sink into slopes or float (upstream helper).
+	static vector GetGroundOrRoofSpawnPos(vector inPos)
+	{
+		const float ROOF_HEIGHT_THRESHOLD = 1.5;
+
+		float terrainY = GetGame().SurfaceY(inPos[0], inPos[2]);
+		if (inPos[1] - terrainY > ROOF_HEIGHT_THRESHOLD)
+			return inPos;
+
+		vector snapped = inPos;
+		snapped[1] = terrainY;
+		return snapped;
 	}
 
 	void CreateCircumferenceParticlesBOMB(vector center, float radiusP, bool activatedByPlayer = false, int counter = -1)

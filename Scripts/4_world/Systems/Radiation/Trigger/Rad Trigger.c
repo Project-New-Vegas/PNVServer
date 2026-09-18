@@ -15,6 +15,27 @@ class RadTrigger extends Trigger
 	float		protectionH;
 	string		listCloth;
 
+	// mSv a worn gas-mask filter absorbs before radiation leaks through (FilterProtection.json);
+	// -1 when the filter class is not listed, in which case the mask protects as a plain mask
+	float FilterCoverage(ItemBase filter)
+	{
+		if (!filter)
+			return -1;
+
+		FilterProtectionConfig cfg = GetDayZGame().GetNYFilterConfig();
+		if (!cfg)
+			return -1;
+
+		for (int i = 0; i < cfg.FilterAll.Count(); i++)
+		{
+			FilterProtectionStat stat = cfg.FilterAll.Get(i);
+			if (stat && stat.filterName != "" && filter.IsKindOf(stat.filterName))
+				return stat.mSvProtection;
+		}
+
+		return -1;
+	}
+
 	// SET NAME
 		void SetTriggerName(string name)
 		{

@@ -52,7 +52,7 @@ modded class PNV_RadOre
 					{
 						if(IsAnyProtection(listProtection,protectionHand) )
 						{
-							if( !pippone.GetIsInRadTrigger() && contaminationCheck == true)
+							if( !pippone.GetIsInRadTrigger() && !GetDayZGame().GetBombingEvent() && contaminationCheck == true)
 							{
 								contaminationCheck = false;
 
@@ -83,7 +83,7 @@ modded class PNV_RadOre
 				// Container protection (waste inside a shielded container)
 				if( CheckWasteInside(listProtection) == true )
 				{
-					if( !pippone.GetIsInRadTrigger() && contaminationCheck == true)
+					if( !pippone.GetIsInRadTrigger() && !GetDayZGame().GetBombingEvent() && contaminationCheck == true)
 					{
 						contaminationCheck = false;
 
@@ -132,7 +132,7 @@ modded class PNV_RadOre
 		PlayerBase owner = PlayerBase.Cast(player);
 		if(owner && contaminationCheck == true)
 		{
-			if( !owner.GetIsInRadTrigger() )
+			if( !owner.GetIsInRadTrigger() && !GetDayZGame().GetBombingEvent() )
 			{
 				if(owner.artefactInsideRad - 1 == 0 )
 				{

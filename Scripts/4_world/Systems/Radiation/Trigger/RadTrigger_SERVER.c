@@ -14,7 +14,9 @@ modded class RadTrigger extends Trigger
 		float setProtectionHead = 0;
 		float setProtectionVest = 0;
 		float setProtectionBack = 0;
-		float timerinoCheckClothes = 0;
+		// clothes-check timer per insider. Upstream fix: one shared float advanced by every
+		// insider's OnStay meant that with N players inside each was checked N times too often.
+		ref map<PlayerBase, float> timerinoCheckClothes = new map<PlayerBase, float>;
 		float protezione;
 		RadiationZone radVestiti;
 		float  timerinoDestroyTrigger = 0;
@@ -42,8 +44,16 @@ modded class RadTrigger extends Trigger
 				PlayerBase playerInsider = PlayerBase.Cast( insider.GetObject() );
 
 				if( playerInsider && !playerInsider.GetIsInRadTrigger() )
+				{
 					playerInsider.SetIsInRadTriggerServer(true);
-					playerInsider.SetMaxRadTrigger(GetRadiationQty());				 
+
+					// the radiation cloud around the player (the bombing event's client effect), upstream behaviour
+					if(GetNYRadConfig().enableParticlesRadZones)
+						GetGame().RPCSingleParam(playerInsider, LATE_VFX_2, NULL, true, playerInsider.GetIdentity() );
+				}
+
+				if( playerInsider )
+					playerInsider.SetMaxRadTrigger(GetRadiationQty());
  			}	
 		}
 
@@ -53,13 +63,28 @@ modded class RadTrigger extends Trigger
 			{
 				PlayerBase playerInsider = PlayerBase.Cast( insider.GetObject() );
 
-				if(playerInsider && playerInsider.GetIsInRadTrigger() )
-					playerInsider.SetIsInRadTriggerServer(false);					
+				if(!playerInsider)
+					return;
+
+				timerinoCheckClothes.Remove(playerInsider);
+
+				if(playerInsider.GetIsInRadTrigger() )
+					playerInsider.SetIsInRadTriggerServer(false);
 
 				playerInsider.switchRadVideoServer = false;
- 				playerInsider.GetSymptomManager().RemoveSecondarySymptom( NYRadSymptomIDs.RAD_VIDEO_EFX );   
+				playerInsider.GetSymptomManager().RemoveSecondarySymptom( NYRadSymptomIDs.RAD_VIDEO_EFX );
 
-				playerInsider.SetRadOUTServer(0);
+				// during a whole-map bombing event the outer reading belongs to the event (BombingRad
+				// refreshes it every tick); zeroing it here would make the Geiger dip on every zone exit
+				if( !GetDayZGame().GetBombingEvent() || !GetBombingTrimConfig().AllMapEvent )
+				{
+					playerInsider.SetRadOUTServer(0);
+
+					if(GetNYRadConfig().enableParticlesRadZones)
+						GetGame().RPCSingleParam(playerInsider, STOP_RADBOMBEFX, NULL, true, playerInsider.GetIdentity() );
+				}
+
+				playerInsider.SetTakenRadServer(0);
 
 				if(playerInsider.GetGeigerWorking() == true)
 					playerInsider.SetGeigerWorkingServer(false);
@@ -71,14 +96,21 @@ modded class RadTrigger extends Trigger
 
 		override void OnStayServerEvent(TriggerInsider insider, float deltaTime)
 		{
-			
-			if(timerinoCheckClothes > GetNYRadConfig().radiationTriggerTickTime)
+			if ( !insider )
+				return;
+
+			PlayerBase playerInsider = PlayerBase.Cast( insider.GetObject() );
+			if ( !playerInsider )
+				return;
+
+			float elapsed = timerinoCheckClothes.Get(playerInsider) + deltaTime;
+
+			if(elapsed > GetNYRadConfig().radiationTriggerTickTime)
 			{
-				timerinoCheckClothes = 0;
+				timerinoCheckClothes.Set(playerInsider, 0);
 
 				if ( insider )
 				{
-					PlayerBase playerInsider = PlayerBase.Cast( insider.GetObject() );
  					if(playerInsider)
 					{
 						if(CheckProtection(playerInsider) == 100)
@@ -123,7 +155,18 @@ modded class RadTrigger extends Trigger
 				}
 			}
 			else
-				timerinoCheckClothes += deltaTime;
+				timerinoCheckClothes.Set(playerInsider, elapsed);
+		}
+
+		// Only living players are tracked as insiders (upstream fix): corpses, animals and
+		// vehicles used to be enumerated too and went through the OnStay cast every tick.
+		override protected bool CanAddObjectAsInsider(Object object)
+		{
+			PlayerBase player = PlayerBase.Cast(object);
+			if (!player)
+				return false;
+
+			return player.IsAlive();
 		}
 
 		float CheckProtection(PlayerBase playerInsider)
@@ -143,6 +186,22 @@ modded class RadTrigger extends Trigger
 			Clothing back = Clothing.Cast(playerInsider.FindAttachmentBySlotName("Back"));	
 			ItemBase filter;
 
+			// Clothes wear follows the radiation actually reaching this spot in a scaled zone, not
+			// the zone's peak (upstream fix "Damageclothes proportional to the actual LV").
+			float radDmgClothes = GetRadiationQty();
+			if(GetWholeOrScaled() == false)
+			{
+				float dmgDist = vector.Distance(playerInsider.GetPosition(), GetCenterTrigger());
+				if(dmgDist > GetRadiusTrigger() )
+					dmgDist = GetRadiusTrigger();
+
+				float dmgNormalDist = 1 - ( dmgDist/GetRadiusTrigger() );
+				if(dmgNormalDist <= 0)
+					dmgNormalDist = 0.001;
+
+				radDmgClothes = GetRadiationQty() * dmgNormalDist;
+			}
+
 			if(GetNYRadConfig().GasMaskOnly == true)
 			{
 					if(!mask)
@@ -154,7 +213,7 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(mask,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2 && mask.GetHealth() > 0)
-								mask.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								mask.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							if( mask.IsGasMask() )
 							{
@@ -178,7 +237,7 @@ modded class RadTrigger extends Trigger
 						else
 						{	
 							if( ( GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && mask.GetHealth() > 0)
-								mask.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								mask.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionMask = protezione;
 						}
@@ -196,7 +255,7 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(mask,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2 && mask.GetHealth() > 0)
-								mask.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								mask.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							if( mask.IsGasMask() )
 							{
@@ -220,7 +279,7 @@ modded class RadTrigger extends Trigger
 						else
 						{	
 							if( ( GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && mask.GetHealth() > 0)
-								mask.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								mask.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionMask = protezione;
 						}
@@ -236,7 +295,7 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(headgear,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2 && headgear.GetHealth() > 0)
-								headgear.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								headgear.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 
 							setProtectionHead = protezione; 
@@ -244,7 +303,7 @@ modded class RadTrigger extends Trigger
 						else
 						{
 							if( (GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && headgear.GetHealth() > 0)
-								headgear.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								headgear.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionHead = protezione;
 						}
@@ -259,14 +318,14 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(body,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2 && body.GetHealth() > 0)
-								body.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								body.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionBody = protezione; 
 						}
 						else
 						{
 							if( (GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && body.GetHealth() > 0)
-								body.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								body.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionBody = protezione;
 						}
@@ -281,14 +340,14 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(legs,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2  && legs.GetHealth() > 0)
-								legs.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								legs.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionLegs = protezione; 
 						}
 						else
 						{
 							if( (GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && legs.GetHealth() > 0)
-								legs.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								legs.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionLegs = protezione;
 						}
@@ -303,14 +362,14 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(eyewear,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2  && eyewear.GetHealth() > 0)
-								eyewear.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								eyewear.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionEye = protezione; 
 						}
 						else
 						{
 							if( (GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && eyewear.GetHealth() > 0)
-								eyewear.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								eyewear.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionEye = protezione;
 						}
@@ -325,14 +384,14 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(feet,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2  && feet.GetHealth() > 0)
-								feet.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								feet.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionFeet = protezione; 
 						}
 						else
 						{
 							if( ( GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && feet.GetHealth() > 0)
-								feet.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								feet.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionFeet = protezione;
 						}
@@ -348,14 +407,14 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(gloves,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2 && gloves.GetHealth() > 0)
-								gloves.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								gloves.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionGloves = protezione; 
 						}
 						else
 						{
 							if( (GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && gloves.GetHealth() > 0)
-								gloves.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								gloves.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionGloves = protezione;
 						}
@@ -370,14 +429,14 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(vest,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2 && vest.GetHealth() > 0)
-								vest.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								vest.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionVest = protezione; 
 						}
 						else
 						{
 							if( (GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && vest.GetHealth() > 0)
-								vest.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								vest.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionVest = protezione;
 						}
@@ -392,14 +451,14 @@ modded class RadTrigger extends Trigger
 						if( IsAnyProtection(back,listaVestitiProtezioni,listaValoreProtezioni) == true )
 						{	
 							if( GetNYRadConfig().damageClothes == 2 && back.GetHealth() > 0)
-								back.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								back.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionBack = protezione; 
 						}
 						else
 						{
 							if( (GetNYRadConfig().damageClothes == 2 || GetNYRadConfig().damageClothes == 1 ) && back.GetHealth() > 0)
-								back.AddHealth("","Health",-( GetRadiationQty() * GetNYRadConfig().percentageDMGClothes)/100);
+								back.AddHealth("","Health",-( radDmgClothes * GetNYRadConfig().percentageDMGClothes)/100);
 
 							setProtectionBack = protezione;
 						}
@@ -424,40 +483,19 @@ modded class RadTrigger extends Trigger
 				normalDist += 0.001;
 
 			//------------------- FILTER BASED PROTECTION ---------------------------//
-			if(GetWholeOrScaled() == true)
+			// A filter absorbs up to its FilterProtection.json capacity; what the zone puts out above
+			// that leaks through and lowers the mask's protection by 1 % per 100 mSv of excess.
+			float filterCoverage = FilterCoverage(filter);
+			if(filter && filterCoverage >= 0)
 			{
-				if(    filter &&  filter.GetType()  == "PNV_Consumables_GasMaskFilterLow" && GetRadiationQty() > GetNYRadConfig().FilterLow_mSvCoverage  ) 
+				float filterLoad = GetRadiationQty();
+				if(GetWholeOrScaled() == false)
+					filterLoad = GetRadiationQty() * normalDist;
+
+				if(filterLoad > filterCoverage)
 				{
-							normalizedFilter = (GetRadiationQty() - GetNYRadConfig().FilterLow_mSvCoverage)/100  ;
-							setProtectionMask = setProtectionMask - normalizedFilter;
-				}
-				else if ( filter && filter.GetType()  == "PNV_Consumables_GasMaskFilterMed"  && GetRadiationQty() > GetNYRadConfig().FilterMed_mSvCoverage    )
-				{
-							normalizedFilter = (GetRadiationQty() - GetNYRadConfig().FilterMed_mSvCoverage)/100  ;
-							setProtectionMask = setProtectionMask - normalizedFilter;
-				}
-				else if ( filter && filter.GetType()  == "PNV_Consumables_GasMaskFilterHigh"  && GetRadiationQty() > GetNYRadConfig().FilterMed_mSvCoverage    )
-				{
-							normalizedFilter = (GetRadiationQty() - GetNYRadConfig().FilterHigh_mSvCoverage)/100  ;
-							setProtectionMask = setProtectionMask - normalizedFilter;
-				}
-			}
-			else
-			{
-				if(filter &&      filter.GetType()  == "PNV_Consumables_GasMaskFilterLow" && GetRadiationQty()*normalDist > GetNYRadConfig().FilterLow_mSvCoverage  ) 
-				{
-							normalizedFilter = (GetRadiationQty()*normalDist - GetNYRadConfig().FilterLow_mSvCoverage)/100  ;
-							setProtectionMask = setProtectionMask - normalizedFilter;
-				}
-				else if (filter && filter.GetType()  == "PNV_Consumables_GasMaskFilterMed"  && GetRadiationQty()*normalDist > GetNYRadConfig().FilterMed_mSvCoverage    )
-				{
-							normalizedFilter = (GetRadiationQty()*normalDist - GetNYRadConfig().FilterMed_mSvCoverage)/100  ;
-							setProtectionMask = setProtectionMask - normalizedFilter;
-				}
-				else if (filter && filter.GetType()  == "PNV_Consumables_GasMaskFilterHigh"  && GetRadiationQty()*normalDist > GetNYRadConfig().FilterMed_mSvCoverage    )
-				{
-							normalizedFilter = (GetRadiationQty()*normalDist - GetNYRadConfig().FilterHigh_mSvCoverage)/100  ;
-							setProtectionMask = setProtectionMask - normalizedFilter;
+					normalizedFilter = (filterLoad - filterCoverage)/100;
+					setProtectionMask = setProtectionMask - normalizedFilter;
 				}
 			}
 			//-----------------------------------------------------------------------//

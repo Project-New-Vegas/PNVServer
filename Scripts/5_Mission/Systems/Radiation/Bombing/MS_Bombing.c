@@ -228,13 +228,16 @@ modded class MissionServer
 
 				if(GetBombingTrimConfig().cleanZonesAfterEndOfEvent)
 				{
+					// walk the map by key: event zones are keyed by config index, cleanable panel bombs
+					// by 1000 and up (CreateBombTrigger), so an index-based Get() would skip the latter
 					for ( int i=0; i < GetRadBombMap.GetInstance().BombTriggers.Count(); i++)
 					{
-						BombTrigger 			  btrigg 	 	= GetRadBombMap.GetInstance().BombTriggers.Get(i);
-						RadExternalParticleCenter centralvfx 	= GetRadBombMap.GetInstance().CenterEFXArray.Get(i);
-						PNV_RadOreBomb 			  cumulobomb    = GetRadBombMap.GetInstance().RadWasteBombArray.Get(i);
+						int zoneKey = GetRadBombMap.GetInstance().BombTriggers.GetKey(i);
+						BombTrigger btrigg = GetRadBombMap.GetInstance().BombTriggers.Get(zoneKey);
+						RadExternalParticleCenter centralvfx = GetRadBombMap.GetInstance().CenterEFXArray.Get(zoneKey);
+						PNV_RadOreBomb cumulobomb = GetRadBombMap.GetInstance().RadWasteBombArray.Get(zoneKey);
 
-						ref array<RadExternalParticle> externalvfx = GetRadBombMap.GetInstance().ExternalEFXArray.Get(i);
+						ref array<RadExternalParticle> externalvfx = GetRadBombMap.GetInstance().ExternalEFXArray.Get(zoneKey);
 						if(externalvfx)
 						{
 							for(int d = 0;d < externalvfx.Count(); d++)
