@@ -3,10 +3,10 @@
 //
 // The Repair skill caps how far a player can restore an item:
 //
-//     skill < 25  ->  0.30   (Badly Damaged)
-//     skill < 50  ->  0.50   (Damaged)
-//     skill < 75  ->  0.70   (Worn)
-//     skill >= 75 ->  1.00   (Pristine)
+//     skill < 25   ->  0.30   (Badly Damaged)
+//     skill < 50   ->  0.50   (Damaged)
+//     skill < 100  ->  0.70   (Worn)
+//     skill == 100 ->  1.00   (Pristine)
 //
 // Each successful repair moves the item one tier (PNV_REPAIR_STEP) towards
 // that cap rather than snapping straight to it.
@@ -28,10 +28,16 @@
 // returns the health to apply, or a negative value meaning "this repair cannot
 // happen", and only a non-negative target ever reaches the kit.
 //
-// CanRepair is deliberately left skill-agnostic. It is evaluated as part of the
-// action condition on the client as well, where PnvPlayerDataServer does not
-// exist, so a skill-aware answer here would disagree with the server and make
-// the action flicker. The cap is enforced where the data actually lives.
+// WHY CanRepair IS NOT IN THIS FILE
+// Vanilla CanRepair() refuses a WORN item unless the item itself reports
+// CanBeRepairedToPristine() (tents and base-building parts only), so nothing
+// else could ever be repaired past Worn. That check is the recipe / action
+// condition and runs on the CLIENT, where PNVServer scripts do not exist - an
+// override here fixed the server's answer only, and the client kept hiding the
+// action. The override therefore lives in PNV (applyskill_repair_shared.c),
+// loaded on both sides, and stays skill-agnostic: the client has no server
+// skill record, and a skill-aware answer would make the action flicker. The
+// cap is enforced here, where the data actually lives.
 // =============================================================
 
 modded class PluginRepairing extends PluginBase
@@ -102,10 +108,10 @@ modded class PluginRepairing extends PluginBase
 		if (repairSkill < 50)
 			return 0.5;		// Damaged
 
-		if (repairSkill < 75)
+		if (repairSkill < 100)
 			return 0.7;		// Worn
 
-		return 1.0;			// Pristine
+		return 1.0;			// Pristine - only a maxed Repair skill restores an item fully
 	}
 
 	override void CalculateHealth(PlayerBase player, ItemBase kit, Object item, float specialty_weight, string damage_zone = "", bool use_kit_qty = true)
@@ -155,36 +161,5 @@ modded class PluginRepairing extends PluginBase
 
 		if (entity)
 			entity.ProcessInvulnerabilityCheck(entity.GetInvulnerabilityTypeString());
-	}
-
-	override bool CanRepair(ItemBase repair_kit, Object item, string damage_zone = "")
-	{
-		if (!repair_kit || !item)
-			return false;
-
-		int state = item.GetHealthLevel(damage_zone);
-
-		// STATE_RUINED is 4, i.e. >= STATE_WORN. The previous test let ruined
-		// items offer the repair action, which Repair() then always refused.
-		if (state == GameConstants.STATE_RUINED || state < GameConstants.STATE_WORN)
-			return false;
-
-		int repair_kit_type = repair_kit.ConfigGetInt("repairKitType");
-
-		// Outside regular repair-kit logic (blowtorch and friends). Vanilla lets
-		// these through without a repairableWithKits match, and never bills them.
-		if (!repair_kit_type)
-			return true;
-
-		array<int> repairable_with_types = new array<int>;
-		item.ConfigGetIntArray("repairableWithKits", repairable_with_types);
-
-		for (int i = 0; i < repairable_with_types.Count(); i++)
-		{
-			if (IsRepairValid(repair_kit_type, repairable_with_types.Get(i)))
-				return true;
-		}
-
-		return false;
 	}
 }
