@@ -16,6 +16,7 @@ modded class PNV_Animals_RadScorpionGlowing_Medium
                 m_AliveTrigger.SetRadiationQty(5); // strong radiation while alive
                 m_AliveTrigger.SetRadius(1);        // adjust radius as needed
                 m_AliveTrigger.SetCenter(GetPosition());
+                m_AliveTrigger.SetEntryCloud(false); // creature field: screen effect only, no bomb cloud
 
                 // Keep trigger synced with zombie position
                 GetGame().GetCallQueue(CALL_CATEGORY_GAMEPLAY).CallLater(UpdateAliveTrigger, 1000, true);
@@ -53,6 +54,7 @@ modded class PNV_Animals_RadScorpionGlowing_Medium
             corpseTrigger.SetRadiationQty(1); // weaker when dead
             corpseTrigger.SetRadius(0.4);
             corpseTrigger.SetCenter(GetPosition());
+            corpseTrigger.SetEntryCloud(false); // creature field: screen effect only, no bomb cloud
         }
     }
 

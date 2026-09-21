@@ -47,8 +47,9 @@ modded class RadTrigger extends Trigger
 				{
 					playerInsider.SetIsInRadTriggerServer(true);
 
-					// the radiation cloud around the player (the bombing event's client effect), upstream behaviour
-					if(GetNYRadConfig().enableParticlesRadZones)
+					// the radiation cloud around the player (the bombing event's client effect), upstream
+					// behaviour for zones and wrecks; creature fields opt out (SetEntryCloud(false))
+					if(GetNYRadConfig().enableParticlesRadZones && GetEntryCloud())
 						GetGame().RPCSingleParam(playerInsider, LATE_VFX_2, NULL, true, playerInsider.GetIdentity() );
 				}
 
@@ -80,7 +81,7 @@ modded class RadTrigger extends Trigger
 				{
 					playerInsider.SetRadOUTServer(0);
 
-					if(GetNYRadConfig().enableParticlesRadZones)
+					if(GetNYRadConfig().enableParticlesRadZones && GetEntryCloud())
 						GetGame().RPCSingleParam(playerInsider, STOP_RADBOMBEFX, NULL, true, playerInsider.GetIdentity() );
 				}
 

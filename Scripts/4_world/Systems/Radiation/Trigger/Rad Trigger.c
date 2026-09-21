@@ -9,6 +9,11 @@ class RadTrigger extends Trigger
 	protected float			    m_RadQTy = 0;
 	protected float			    m_Radius = 0;
 	protected vector			m_Center = "0 0 0";
+	// Whether entering this field starts the client's radiation cloud + blur (the bombing
+	// event's LATE_VFX_2 effect). Map zones and wrecks keep it (upstream behaviour); the
+	// small fields carried by irradiated creatures switch it off and only get the
+	// RAD_VIDEO_EFX screen effect that OnStay queues.
+	protected bool				m_EntryCloud = true;
 	RadClothConfig configCLOTH	  = GetDayZGame().GetNYRadClothConfig();
 	ref array<string> listaVestitiProtezioni = new array<string>;
 	ref array<float> listaValoreProtezioni	 = new array<float>;
@@ -35,6 +40,18 @@ class RadTrigger extends Trigger
 
 		return -1;
 	}
+
+	// ENTRY CLOUD VFX
+		void SetEntryCloud(bool enabled)
+		{
+			m_EntryCloud = enabled;
+		}
+
+		bool GetEntryCloud()
+		{
+			return m_EntryCloud;
+		}
+	//-------------//
 
 	// SET NAME
 		void SetTriggerName(string name)

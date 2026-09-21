@@ -175,6 +175,7 @@ modded class PNV_WreckRadiationHook
 
 		trigger.SetTriggerName(entry.name);
 		trigger.SetCleanable(false);
+		trigger.SetEntryCloud(false); // wreck field: screen effect only, no bomb cloud / blur (same as creature fields)
 		trigger.SetWholeOrScaled(entry.wholeOrScaled);
 		trigger.SetPercentageApplied(entry.percentageAppliedOutToIn);
 		trigger.SetCenter(center);
