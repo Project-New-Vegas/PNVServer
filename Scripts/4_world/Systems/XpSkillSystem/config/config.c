@@ -26,6 +26,9 @@ class PnvServerConfigModel
     int maxCharacterLevel = 0;
     // if true, enables the perception skill system that alerts players to nearby dangers
     bool perceptionEnabled = true;
+    // if true, incoming firearm/melee damage is scaled by 100 / (100 + 20 x Endurance)
+    // (the Fallout Endurance hit-point bonus). false = vanilla damage for everyone.
+    bool enduranceExtraHealthEnabled = true;
 }
 
 class PnvServerConfig

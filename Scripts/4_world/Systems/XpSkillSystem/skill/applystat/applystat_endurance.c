@@ -143,63 +143,62 @@ modded class HealthRegenMdfr: ModifierBase
 }
 
 //Extra Health
+//
+// Fallout's Endurance hit-point bonus. A player's maximum health cannot be
+// changed at runtime, so the bonus is expressed as incoming-damage scaling:
+// every firearm or melee hit is multiplied by 100 / (100 + 20 x Endurance),
+// which is 120 effective HP at Endurance 1 and 300 at Endurance 10.
+//
+// A TotalDamageResult cannot be edited from script, so the engine's hit is
+// refused (returning false means "do not apply this damage") and the same ammo
+// is re-applied to the same zone through ProcessDirectDamage at the reduced
+// coefficient. That re-applied hit is an ordinary hit: clothing armour,
+// bleeding, shock and the EEHitBy chain run on it exactly once.
+//
+// Only FIRE_ARM and CLOSE_COMBAT are scaled. Explosions carry a distance
+// fall-off and CUSTOM damage (falls, burning, vehicle hits, geysers) carries
+// its own damageCoef; neither survives a re-application with a plain
+// multiplier, so those pass through unchanged.
+//
+// 2026-09-23: the previous version passed the reduced damage AMOUNT, negated,
+// as the damageCoef argument, which is a multiplier. It cancelled the real hit
+// and asked the engine for "ammo damage x -45", a heal or a no-op, and its
+// guard flag was only cleared when that re-application called back, so the
+// NEXT real hit sometimes went through at full, unscaled damage. Players saw
+// blood splatter with no damage on one shot and full damage on another.
+// Server owners can switch the whole system off with enduranceExtraHealthEnabled
+// in XpSkillSystem_V001.json.
 modded class PlayerBase
 {
-    bool m_ProcessingReducedDamage;
+    // true only while the re-applied ProcessDirectDamage call below is running
+    protected bool m_PNV_ReapplyingEnduranceDamage;
 
     override bool EEOnDamageCalculated(TotalDamageResult damageResult, int damageType, EntityAI source, int component, string dmgZone, string ammo, vector modelPos, float speedCoef)
     {
-        // Server authoritative
-        if (!GetGame().IsServer())
-        {
+        if (!GetGame().IsServer() || m_PNV_ReapplyingEnduranceDamage)
             return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-        }
 
-        // Prevent recursive damage scaling
-        if (m_ProcessingReducedDamage)
-        {
-            m_ProcessingReducedDamage = false;
-
+        if (damageType != DamageType.FIRE_ARM && damageType != DamageType.CLOSE_COMBAT)
             return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-        }
 
-        if (!super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef))
-        {
-            return false;
-        }
+        if (!PnvServerConfig.GetConfig().enduranceExtraHealthEnabled)
+            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
 
-        auto data = PnvPlayerDataServer.GetInstance().GetPlayerData(GetIdentity());
+        PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(GetIdentity());
         if (!data)
-        {
             return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-        }
 
-        float incomingDamage = damageResult.GetDamage("GlobalHealth", "Health");
-
-        if (incomingDamage <= 0.0)
-            return false;
-
-        float endurance = data.special.endurance;
-        endurance = Math.Clamp(endurance, 0.0, 10.0);
-
-        // 100 → 300 effective HP scaling
-        float effectiveHP = 100.0 + (endurance * 20.0);
-
-        float damageMultiplier = 100.0 / effectiveHP;
-
-        float reducedDamage = incomingDamage * damageMultiplier;
-
-        // No reduction needed
-        if (Math.AbsFloat(reducedDamage - incomingDamage) < 0.01)
-        {
+        float endurance = Math.Clamp(data.special.endurance, 1, 10);
+        float damageMultiplier = 100.0 / (100.0 + endurance * 20.0);
+        if (damageMultiplier >= 0.999)
             return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-        }
 
-        // Re-apply reduced damage once
-        m_ProcessingReducedDamage = true;
-
-        ProcessDirectDamage(damageType, source, dmgZone, ammo, modelPos, -reducedDamage);
-
+        // Refuse the engine's hit and land the same ammo on the same zone at the
+        // reduced coefficient. ProcessDirectDamage is synchronous, so the guard is
+        // cleared right after it returns and can never stick to the next hit.
+        m_PNV_ReapplyingEnduranceDamage = true;
+        ProcessDirectDamage(damageType, source, dmgZone, ammo, modelPos, damageMultiplier);
+        m_PNV_ReapplyingEnduranceDamage = false;
         return false;
     }
 };
