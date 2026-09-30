@@ -471,6 +471,71 @@ class PnvPlayerDataServer {
         }
     }
 
+    // Fallout skill books: add `points` to one raw skill (config name, e.g. "Guns"), capped at
+    // 100. Returns false when nothing changed (unknown skill, already maxed, no data), so the
+    // caller keeps the book. Saves, resends and refreshes the patched skill values like
+    // UpdateSkillData does.
+    bool AddSkillFromBook(PlayerBase player, string skill, int points)
+    {
+        if (!player || points <= 0)
+            return false;
+        PlayerIdentity identity = player.GetIdentity();
+        if (!identity)
+            return false;
+        PnvServerPlayerData playerData = GetPlayerData(identity);
+        if (!playerData)
+            return false;
+        PnvServerSkillData s = playerData.skills;
+
+        int current = -1;
+        switch (skill)
+        {
+            case "EnergyWeapons": current = s.EnergyWeapons; break;
+            case "Explosives": current = s.Explosives; break;
+            case "Guns": current = s.Guns; break;
+            case "Lockpicking": current = s.Lockpicking; break;
+            case "Medicine": current = s.Medicine; break;
+            case "MeleeWeapons": current = s.MeleeWeapons; break;
+            case "Repair": current = s.Repair; break;
+            case "Science": current = s.Science; break;
+            case "Survival": current = s.Survival; break;
+            case "Unarmed": current = s.Unarmed; break;
+            case "Sneak": current = s.Sneak; break;
+            case "Barter": current = s.Barter; break;
+            case "Speech": current = s.Speech; break;
+        }
+        if (current < 0 || current >= 100)
+            return false;
+        int value = Math.Min(current + points, 100);
+        switch (skill)
+        {
+            case "EnergyWeapons": s.EnergyWeapons = value; break;
+            case "Explosives": s.Explosives = value; break;
+            case "Guns": s.Guns = value; break;
+            case "Lockpicking": s.Lockpicking = value; break;
+            case "Medicine": s.Medicine = value; break;
+            case "MeleeWeapons": s.MeleeWeapons = value; break;
+            case "Repair": s.Repair = value; break;
+            case "Science": s.Science = value; break;
+            case "Survival": s.Survival = value; break;
+            case "Unarmed": s.Unarmed = value; break;
+            case "Sneak": s.Sneak = value; break;
+            case "Barter": s.Barter = value; break;
+            case "Speech": s.Speech = value; break;
+        }
+
+        string playerId = identity.GetId();
+        SavePlayerData(playerId, playerData);
+        PnvServerSkillSystemLogger.Log(string.Format("Skill book: %1 %2 -> %3 for player: %4", skill, current, value, playerId));
+        SendPlayerData(player);
+
+        PnvServerSpecialData sp = playerData.special;
+        player.SetSkillPickLockPatchServer(Math.Min(s.Lockpicking + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100));
+        player.SetSkillExplosivesPatchServer(Math.Min(s.Explosives + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100));
+        player.SetSkillRepairPatchServer(Math.Min(s.Repair + (2 * sp.intelligence) + Math.Ceil(sp.luck / 2.0), 100));
+        return true;
+    }
+
     private void SavePlayerData(string playerId, PnvServerPlayerData playerData)
     {
         if (playerData)

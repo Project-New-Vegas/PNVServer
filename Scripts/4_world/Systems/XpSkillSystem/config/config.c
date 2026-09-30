@@ -29,6 +29,9 @@ class PnvServerConfigModel
     // if true, incoming firearm/melee damage is scaled by 100 / (100 + 20 x Endurance)
     // (the Fallout Endurance hit-point bonus). false = vanilla damage for everyone.
     bool enduranceExtraHealthEnabled = true;
+    // Fallout skill books: reading one adds skillBookPoints to its raw skill (3 = New Vegas, 1 = Fallout 3)
+    bool skillBooksEnabled = true;
+    int skillBookPoints = 3;
 }
 
 class PnvServerConfig
