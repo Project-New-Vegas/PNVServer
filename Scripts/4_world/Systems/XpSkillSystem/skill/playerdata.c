@@ -530,9 +530,12 @@ class PnvPlayerDataServer {
         SendPlayerData(player);
 
         PnvServerSpecialData sp = playerData.special;
-        player.SetSkillPickLockPatchServer(Math.Min(s.Lockpicking + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100));
-        player.SetSkillExplosivesPatchServer(Math.Min(s.Explosives + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100));
-        player.SetSkillRepairPatchServer(Math.Min(s.Repair + (2 * sp.intelligence) + Math.Ceil(sp.luck / 2.0), 100));
+        int lockpick = Math.Min(s.Lockpicking + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100);
+        int explosives = Math.Min(s.Explosives + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100);
+        int repair = Math.Min(s.Repair + (2 * sp.intelligence) + Math.Ceil(sp.luck / 2.0), 100);
+        player.SetSkillPickLockPatchServer(lockpick);
+        player.SetSkillExplosivesPatchServer(explosives);
+        player.SetSkillRepairPatchServer(repair);
         return true;
     }
 
