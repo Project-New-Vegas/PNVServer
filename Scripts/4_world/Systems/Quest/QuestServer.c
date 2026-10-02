@@ -954,6 +954,74 @@ class QuestServer
     {
         QuestBundleJson bundle = new QuestBundleJson();
         bundle.quests.Insert(BuildSampleQuest());
+        // The opening questline the shipped story NPCs give (Doc Mitchell, Sunny Smiles).
+        QuestDefJson q;
+        QuestObjectiveJson o;
+
+        q = new QuestDefJson();
+        q.id = "ain_that_a_kick";
+        q.title = "Ain't That a Kick in the Head";
+        q.giver = "Doc Mitchell";
+        q.repeatable = 0;
+        o = new QuestObjectiveJson();
+        o.index = 0; o.order = 0; o.optional = 0; o.hideCounter = 1;
+        o.text = "Speak with Doc Mitchell.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_DIALOGUE, "", "", 1, 0));
+        q.objectives.Insert(o);
+        o = new QuestObjectiveJson();
+        o.index = 1; o.order = 1; o.optional = 0; o.hideCounter = 1;
+        o.text = "Complete the Vit-o-Matic Vigor Tester.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_FINALIZED, "", "", 1, 0));
+        q.objectives.Insert(o);
+        o = new QuestObjectiveJson();
+        o.index = 2; o.order = 2; o.optional = 0; o.hideCounter = 1;
+        o.text = "Discuss the results with Doc Mitchell.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_DIALOGUE, "", "", 1, 0));
+        q.objectives.Insert(o);
+        o = new QuestObjectiveJson();
+        o.index = 3; o.order = 3; o.optional = 0; o.hideCounter = 1;
+        o.text = "Collect your belongings.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_DIALOGUE, "", "", 1, 0));
+        o.rewards.Insert(MakeReward(QUEST_REWARD_ITEM, "PNV_Uniforms_Vault_PipBoy", 1));
+        o.rewards.Insert(MakeReward(QUEST_REWARD_ITEM, "PNV_Uniforms_Vault_Jacket_21", 1));
+        o.rewards.Insert(MakeReward(QUEST_REWARD_ITEM, "PNV_Uniforms_Vault_Pants", 1));
+        o.rewards.Insert(MakeReward(QUEST_REWARD_ITEM, "PNV_Uniforms_Vault_Boots", 1));
+        q.objectives.Insert(o);
+        o = new QuestObjectiveJson();
+        o.index = 4; o.order = 4; o.optional = 0; o.hideCounter = 1;
+        o.text = "Head out and find your bearings in Goodsprings.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_DIALOGUE, "", "", 1, 0));
+        q.objectives.Insert(o);
+        q.rewards.Insert(MakeReward(QUEST_REWARD_XP, "", 100));
+        bundle.quests.Insert(q);
+
+        q = new QuestDefJson();
+        q.id = "back_in_the_saddle";
+        q.title = "Back in the Saddle";
+        q.giver = "Sunny Smiles";
+        q.repeatable = 0;
+        q.prereqIds.Insert("ain_that_a_kick");
+        o = new QuestObjectiveJson();
+        o.index = 0; o.order = 0; o.optional = 0; o.hideCounter = 1;
+        o.text = "Talk to Sunny Smiles.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_DIALOGUE, "", "", 1, 0));
+        o.rewards.Insert(MakeReward(QUEST_REWARD_ITEM, "PNV_Weapons_Firearms_Rifle_CowboyRepeater", 1));
+        o.rewards.Insert(MakeReward(QUEST_REWARD_ITEM, "Ammo_357", 2));
+        q.objectives.Insert(o);
+        o = new QuestObjectiveJson();
+        o.index = 1; o.order = 1; o.optional = 0; o.hideCounter = 0;
+        o.text = "Kill 3 ghouls of any kind.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_KILL, "PNV_Animals_FeralGhoul", "Ghouls", 3, 0));
+        q.objectives.Insert(o);
+        o = new QuestObjectiveJson();
+        o.index = 2; o.order = 2; o.optional = 0; o.hideCounter = 1;
+        o.text = "Report back to Sunny Smiles.";
+        o.requirements.Insert(MakeReq(QUEST_REQ_DIALOGUE, "", "", 1, 0));
+        q.objectives.Insert(o);
+        q.rewards.Insert(MakeReward(QUEST_REWARD_XP, "", 150));
+        q.rewards.Insert(MakeReward(QUEST_REWARD_CURRENCY, "WASTELAND", 100));
+        bundle.quests.Insert(q);
+
         string err;
         if (!JsonFileLoader<QuestBundleJson>.SaveFile(QUESTS_FILE, bundle, err))
             Print("[PNV_Quest] FAILED writing default quests file -> " + err);

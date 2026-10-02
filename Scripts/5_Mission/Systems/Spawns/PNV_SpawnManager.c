@@ -60,6 +60,8 @@ class PNV_SpawnPointJson
 	float roll = 0;
 	ref array<string> gear = new array<string>;     // NPCs: item classes created in the inventory
 	string hands = "";                              // NPCs: item class held in the hands
+	ref array<ref array<float>> route = new array<ref array<float>>;   // travelling merchants: waypoints [x, y, z]
+	string routeMode = "loop";                      // "loop" | "pingpong" | "random"
 }
 
 class PNV_NpcSpawnsJson
@@ -181,6 +183,7 @@ class PNV_SpawnManager
 			{
 				placed++;
 				ApplyGear(npc, p, label);
+				ApplyRoute(npc, p, label);
 			}
 		}
 		return placed;
@@ -293,6 +296,52 @@ class PNV_SpawnManager
 	//! Fill an NPC's inventory from its row: every gear class goes to its clothing slot or
 	//! into the cargo of what it already wears; `hands` ends up held. Unknown classes are
 	//! reported and skipped, so one typo never stops the rest of the outfit.
+	//! Hand a travelling merchant its waypoints. Each is [x, y, z] (y is ignored: the merchant
+	//! walks on the ground); routeMode picks "loop", "pingpong" or "random". No route = it wanders
+	//! around its spawn natively, like vanilla infected.
+	protected static void ApplyRoute(Object obj, PNV_SpawnPointJson p, string label)
+	{
+		if (!p.route || p.route.Count() == 0)
+			return;
+
+		PNV_Animals_Securitron_Base merchant = PNV_Animals_Securitron_Base.Cast(obj);
+		if (!merchant || !merchant.PNV_IsTraveling())
+		{
+			Print("[PNV_Spawns] WARNING " + label + ": has a route but is not a travelling merchant (pnvTraveling); the route is ignored.");
+			return;
+		}
+
+		array<vector> points = new array<vector>;
+		for (int i = 0; i < p.route.Count(); i++)
+		{
+			array<float> waypoint = p.route.Get(i);
+			if (!waypoint || waypoint.Count() < 2)
+			{
+				Print("[PNV_Spawns] WARNING " + label + ": route point " + (i + 1).ToString() + " is not [x, y, z]; skipped.");
+				continue;
+			}
+			float x = waypoint.Get(0);
+			float z = waypoint.Get(waypoint.Count() - 1);
+			if (x == 0 && z == 0)
+			{
+				Print("[PNV_Spawns] WARNING " + label + ": route point " + (i + 1).ToString() + " is still 0 0 0; skipped.");
+				continue;
+			}
+			points.Insert(Vector(x, GetGame().SurfaceY(x, z), z));
+		}
+		if (points.Count() == 0)
+			return;
+
+		string mode = p.routeMode;
+		if (mode != "loop" && mode != "pingpong" && mode != "random")
+		{
+			Print("[PNV_Spawns] WARNING " + label + ": routeMode '" + mode + "' is not loop / pingpong / random; using loop.");
+			mode = "loop";
+		}
+		merchant.PNV_SetRoute(points, mode);
+		Print("[PNV_Spawns] " + label + ": route of " + points.Count().ToString() + " waypoint(s), " + mode);
+	}
+
 	protected static void ApplyGear(Object obj, PNV_SpawnPointJson p, string label)
 	{
 		EntityAI owner = EntityAI.Cast(obj);
