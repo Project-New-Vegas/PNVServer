@@ -146,59 +146,79 @@ modded class HealthRegenMdfr: ModifierBase
 //
 // Fallout's Endurance hit-point bonus. A player's maximum health cannot be
 // changed at runtime, so the bonus is expressed as incoming-damage scaling:
-// every firearm or melee hit is multiplied by 100 / (100 + 20 x Endurance),
-// which is 120 effective HP at Endurance 1 and 300 at Endurance 10.
+// every firearm or melee hit costs 100 / (100 + 20 x Endurance) of its health
+// damage, which is 120 effective HP at Endurance 1 and 300 at Endurance 10.
+// Blood and shock are not scaled (Endurance is hit points in Fallout).
 //
-// A TotalDamageResult cannot be edited from script, so the engine's hit is
-// refused (returning false means "do not apply this damage") and the same ammo
-// is re-applied to the same zone through ProcessDirectDamage at the reduced
-// coefficient. That re-applied hit is an ordinary hit: clothing armour,
-// bleeding, shock and the EEHitBy chain run on it exactly once.
+// 2026-10-02: the hit is no longer refused and re-applied. The previous
+// version returned false from EEOnDamageCalculated and called
+// ProcessDirectDamage from inside it; vanilla never does either, and in game
+// the nested call never reached the player: creature hits damaged the worn
+// clothing (the refused hit still transfers to attachments) while the player's
+// health did not move. Now every hit lands normally - clothing armour, wear,
+// bleeding and shock exactly as vanilla - and EEHitBy hands back the Endurance
+// share of the health it took, using the same TotalDamageResult reads vanilla
+// uses in PlayerBase.EEHitBy.
 //
-// Only FIRE_ARM and CLOSE_COMBAT are scaled. Explosions carry a distance
-// fall-off and CUSTOM damage (falls, burning, vehicle hits, geysers) carries
-// its own damageCoef; neither survives a re-application with a plain
-// multiplier, so those pass through unchanged.
+// Lethal hits: a hit that would kill only because the bonus was not applied
+// yet is refused in EEOnDamageCalculated and its reduced health damage is
+// applied directly instead, so Endurance still saves the player from it (that
+// one hit then skips its blood/shock/bleeding, like any refused hit).
 //
-// 2026-09-23: the previous version passed the reduced damage AMOUNT, negated,
-// as the damageCoef argument, which is a multiplier. It cancelled the real hit
-// and asked the engine for "ammo damage x -45", a heal or a no-op, and its
-// guard flag was only cleared when that re-application called back, so the
-// NEXT real hit sometimes went through at full, unscaled damage. Players saw
-// blood splatter with no damage on one shot and full damage on another.
-// Server owners can switch the whole system off with enduranceExtraHealthEnabled
-// in XpSkillSystem_V001.json.
+// Only FIRE_ARM and CLOSE_COMBAT are scaled. Server owners can switch the
+// whole system off with enduranceExtraHealthEnabled in XpSkillSystem_V001.json.
 modded class PlayerBase
 {
-    // true only while the re-applied ProcessDirectDamage call below is running
-    protected bool m_PNV_ReapplyingEnduranceDamage;
+    // multiplier < 1 when the hit qualifies for the Endurance bonus, else 1
+    protected float PNV_EnduranceMultiplier(int damageType)
+    {
+        if (!GetGame().IsServer())
+            return 1.0;
+        if (damageType != DamageType.FIRE_ARM && damageType != DamageType.CLOSE_COMBAT)
+            return 1.0;
+        if (!PnvServerConfig.GetConfig().enduranceExtraHealthEnabled)
+            return 1.0;
+        PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(GetIdentity());
+        if (!data)
+            return 1.0;
+        float endurance = Math.Clamp(data.special.endurance, 1, 10);
+        return 100.0 / (100.0 + endurance * 20.0);
+    }
 
     override bool EEOnDamageCalculated(TotalDamageResult damageResult, int damageType, EntityAI source, int component, string dmgZone, string ammo, vector modelPos, float speedCoef)
     {
-        if (!GetGame().IsServer() || m_PNV_ReapplyingEnduranceDamage)
-            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
+        float mult = PNV_EnduranceMultiplier(damageType);
+        if (mult < 0.999 && damageResult && IsAlive())
+        {
+            float full = damageResult.GetDamage("", "Health");
+            float health = GetHealth("", "Health");
+            if (full >= health && full * mult < health)
+            {
+                // lethal only without the bonus: refuse it and land the reduced damage
+                AddHealth("", "Health", -full * mult);
+                if (dmgZone != "")
+                    AddHealth(dmgZone, "Health", -damageResult.GetDamage(dmgZone, "Health") * mult);
+                return false;
+            }
+        }
+        return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
+    }
 
-        if (damageType != DamageType.FIRE_ARM && damageType != DamageType.CLOSE_COMBAT)
-            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-
-        if (!PnvServerConfig.GetConfig().enduranceExtraHealthEnabled)
-            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-
-        PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(GetIdentity());
-        if (!data)
-            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-
-        float endurance = Math.Clamp(data.special.endurance, 1, 10);
-        float damageMultiplier = 100.0 / (100.0 + endurance * 20.0);
-        if (damageMultiplier >= 0.999)
-            return super.EEOnDamageCalculated(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
-
-        // Refuse the engine's hit and land the same ammo on the same zone at the
-        // reduced coefficient. ProcessDirectDamage is synchronous, so the guard is
-        // cleared right after it returns and can never stick to the next hit.
-        m_PNV_ReapplyingEnduranceDamage = true;
-        ProcessDirectDamage(damageType, source, dmgZone, ammo, modelPos, damageMultiplier);
-        m_PNV_ReapplyingEnduranceDamage = false;
-        return false;
+    override void EEHitBy(TotalDamageResult damageResult, int damageType, EntityAI source, int component, string dmgZone, string ammo, vector modelPos, float speedCoef)
+    {
+        super.EEHitBy(damageResult, damageType, source, component, dmgZone, ammo, modelPos, speedCoef);
+        float mult = PNV_EnduranceMultiplier(damageType);
+        if (mult >= 0.999 || !damageResult || !IsAlive())
+            return;
+        float keep = 1.0 - mult;
+        float globalTaken = damageResult.GetDamage("", "Health");
+        if (globalTaken > 0)
+            AddHealth("", "Health", globalTaken * keep);
+        if (dmgZone != "")
+        {
+            float zoneTaken = damageResult.GetDamage(dmgZone, "Health");
+            if (zoneTaken > 0)
+                AddHealth(dmgZone, "Health", zoneTaken * keep);
+        }
     }
 };
