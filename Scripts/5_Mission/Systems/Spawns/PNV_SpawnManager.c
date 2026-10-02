@@ -267,6 +267,12 @@ class PNV_SpawnManager
 			flags &= ~ECE_NOLIFETIME;
 		}
 
+		// Infected-type creatures (e.g. neutral or merchant Securitrons) only get their AI agent
+		// when asked for at creation; without it they never move or react. Other classes are
+		// left exactly as before.
+		if (GetGame().IsKindOf(p.className, "DayZInfected"))
+			flags |= ECE_INITAI;
+
 		Object obj = GetGame().CreateObjectEx(p.className, pos, flags, RF_IGNORE);
 		if (!obj)
 		{
