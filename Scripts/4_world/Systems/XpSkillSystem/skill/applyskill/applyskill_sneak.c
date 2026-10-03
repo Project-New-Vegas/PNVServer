@@ -27,6 +27,11 @@ class PnvSneakConfig
     // Max fraction footstep/movement noise strength is reduced at Sneak 100.
     static const float MAX_NOISE_REDUCTION  = 0.5;
 
+    // Stealth Boy (PlayerBase.PNV_IsStealthed): what is left of the creature vision
+    // range while the field is up. Stacks with Sneak; on top of that a cloaked
+    // player is not a valid AI target at all (PlayerBase.CanBeTargetedByAI).
+    static const float STEALTH_BOY_VISION = 0.1;
+
     // Sneak bonus speeds: anything except sprint.
     static bool IsStealthSpeed(int moveIdx)
     {
@@ -87,6 +92,8 @@ modded class AITargetCallbacksPlayer
     {
         float mod = super.GetMaxVisionRangeModifier(pApplicant);
         mod *= PnvSneakConfig.GetGatedMultiplier(m_PnvSneakPlayer, PnvSneakConfig.MAX_VISION_REDUCTION);
+        if (m_PnvSneakPlayer && m_PnvSneakPlayer.PNV_IsStealthed())
+            mod *= PnvSneakConfig.STEALTH_BOY_VISION;
         return mod;
     }
 }
