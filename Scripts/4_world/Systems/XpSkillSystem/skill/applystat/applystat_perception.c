@@ -55,7 +55,7 @@ class PNV_PerceptionAlerter
         PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(id);
         if (!data) return; // data not loaded (e.g. mid-disconnect) - skip this tick
 
-        int per = data.special.perception;
+        int per = data.Sp(PnvPerks.PER);
         per = Math.Clamp(per, 1, 10);
 
         float radius = PerceptionToRadiusMeters(per);

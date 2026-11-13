@@ -38,84 +38,149 @@ class PnvServerPlayerData
     int playerXP;
     ref PnvServerSkillData skills;
     ref PnvServerSpecialData special;
+    ref PnvPerkData perks;
 
     void PnvServerPlayerData(string name)
     {
         this.name = name;
         skills  = new PnvServerSkillData;
         special = new PnvServerSpecialData;
+        perks   = new PnvPerkData;
     }
     
 
     void AddSkillPoints()
     {
         int baseSkillPoints = 10;
-        skills.skillPoints += baseSkillPoints + special.intelligence;
+        skills.skillPoints += baseSkillPoints + special.intelligence + perks.trained[PnvPerks.INT] + 2 * perks.Rank("Educated");
+    }
+
+    int GetBaseSpecial(int stat)
+    {
+        switch (stat)
+        {
+            case PnvPerks.STR: return special.strength;
+            case PnvPerks.PER: return special.perception;
+            case PnvPerks.END: return special.endurance;
+            case PnvPerks.CHA: return special.charisma;
+            case PnvPerks.INT: return special.intelligence;
+            case PnvPerks.AGI: return special.agility;
+            case PnvPerks.LCK: return special.luck;
+        }
+        return 0;
+    }
+
+    // SPECIAL with perk bonuses (Intense Training, Solar Powered, Night Person), capped at 10
+    int Sp(int stat)
+    {
+        return PnvPerks.Effective(GetBaseSpecial(stat), perks, stat);
+    }
+
+    protected int Derived(int raw, int governing, string skill)
+    {
+        return Math.Min(raw + (2 * Sp(governing)) + Math.Ceil(Sp(PnvPerks.LCK) / 2.0) + PnvPerks.SkillBonus(perks, skill), 100);
+    }
+
+    int GetSkill(string skillName)
+    {
+        switch (skillName)
+        {
+            case "Sneak": return GetSneakSkill();
+            case "Barter": return GetBarterSkill();
+            case "Speech": return GetSpeechSkill();
+            case "Guns": return GetGunsSkill();
+            case "EnergyWeapons": return GetEnergyWeaponsSkill();
+            case "Explosives": return GetExplosivesSkill();
+            case "Lockpicking": return GetLockpickingSkill();
+            case "Medicine": return GetMedicineSkill();
+            case "MeleeWeapons": return GetMeleeWeaponsSkill();
+            case "Repair": return GetRepairSkill();
+            case "Science": return GetScienceSkill();
+            case "Survival": return GetSurvivalSkill();
+            case "Unarmed": return GetUnarmedSkill();
+        }
+        return 0;
+    }
+
+    PnvPerkSubject PerkSubject(bool male)
+    {
+        PnvPerkSubject who = new PnvPerkSubject();
+        who.level = characterLevel;
+        who.male = male;
+        for (int s = 0; s < PnvPerks.SPECIAL_COUNT; s++)
+        {
+            who.special.Insert(Sp(s));
+            who.trainable.Insert(GetBaseSpecial(s) + perks.trained[s]);
+        }
+        array<string> names = {"Barter", "EnergyWeapons", "Explosives", "Guns", "Lockpicking", "Medicine", "MeleeWeapons", "Repair", "Science", "Sneak", "Speech", "Survival", "Unarmed"};
+        foreach (string n : names)
+            who.skills.Set(n, GetSkill(n));
+        return who;
     }
 
     int GetSneakSkill()
     {
-        return Math.Min(skills.Sneak + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Sneak, PnvPerks.AGI, "Sneak");
     }
 
     int GetBarterSkill()
     {
-        return Math.Min(skills.Barter + (2 * special.charisma) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Barter, PnvPerks.CHA, "Barter");
     }
 
     int GetSpeechSkill()
     {
-        return Math.Min(skills.Speech + (2 * special.charisma) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Speech, PnvPerks.CHA, "Speech");
     }
 
     int GetEnergyWeaponsSkill()
     {
-        return Math.Min(skills.EnergyWeapons + (2 * special.perception) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.EnergyWeapons, PnvPerks.PER, "EnergyWeapons");
     }
 
     int GetExplosivesSkill()
     {
-        return Math.Min(skills.Explosives + (2 * special.perception) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Explosives, PnvPerks.PER, "Explosives");
     }
 
     int GetGunsSkill()
     {
-        return Math.Min(skills.Guns + (2 * special.agility) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Guns, PnvPerks.AGI, "Guns");
     }
 
     int GetLockpickingSkill()
     {
-        return Math.Min(skills.Lockpicking + (2 * special.perception) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Lockpicking, PnvPerks.PER, "Lockpicking");
     }
 
     int GetMedicineSkill()
     {
-        return Math.Min(skills.Medicine + (2 * special.intelligence) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Medicine, PnvPerks.INT, "Medicine");
     }
 
     int GetMeleeWeaponsSkill()
     {
-        return Math.Min(skills.MeleeWeapons + (2 * special.strength) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.MeleeWeapons, PnvPerks.STR, "MeleeWeapons");
     }
 
     int GetRepairSkill()
     {
-        return Math.Min(skills.Repair + (2 * special.intelligence) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Repair, PnvPerks.INT, "Repair");
     }
 
     int GetScienceSkill()
     {
-        return Math.Min(skills.Science + (2 * special.intelligence) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Science, PnvPerks.INT, "Science");
     }
 
     int GetSurvivalSkill()
     {
-        return Math.Min(skills.Survival + (2 * special.endurance) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Survival, PnvPerks.END, "Survival");
     }
 
     int GetUnarmedSkill()
     {
-        return Math.Min(skills.Unarmed + (2 * special.endurance) + Math.Ceil(special.luck / 2.0), 100);
+        return Derived(skills.Unarmed, PnvPerks.END, "Unarmed");
     }
 }
 
@@ -157,7 +222,6 @@ class PnvPlayerDataServer {
             return;
         }
         PnvServerSkillData currentSkillData = playerData.skills;
-        PnvServerSpecialData currentSpecialData = playerData.special;
 
         // validate
         int sum = skillData.EnergyWeapons;
@@ -205,18 +269,17 @@ class PnvPlayerDataServer {
         PnvServerSkillSystemLogger.Log("Updated skills for player: " + playerId);
         SendPlayerData(playerIdentity.GetPlayer());
 
-        //------------------------------------------------------------------//
-        PlayerBase cPlayer = PlayerBase.Cast(playerIdentity.GetPlayer());
-        if(cPlayer)
-        {
-            int lockPickSkillValue = Math.Min(currentSkillData.Lockpicking + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
-            cPlayer.SetSkillPickLockPatchServer(lockPickSkillValue);
-            int explosivesSkillValue = Math.Min(currentSkillData.Explosives + (2 * currentSpecialData.perception) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
-            cPlayer.SetSkillExplosivesPatchServer(explosivesSkillValue);
-            int repairSkillValue = Math.Min(currentSkillData.Repair + (2 * currentSpecialData.intelligence) + Math.Ceil(currentSpecialData.luck / 2.0), 100);
-            cPlayer.SetSkillRepairPatchServer(repairSkillValue);
-        }
-        //------------------------------------------------------------------//
+        RefreshPatchedSkills(PlayerBase.Cast(playerIdentity.GetPlayer()), playerData);
+    }
+
+    // the synced lockpick / explosives / repair values the shared code reads
+    void RefreshPatchedSkills(PlayerBase player, PnvServerPlayerData playerData)
+    {
+        if (!player || !playerData)
+            return;
+        player.SetSkillPickLockPatchServer(playerData.GetLockpickingSkill());
+        player.SetSkillExplosivesPatchServer(playerData.GetExplosivesSkill());
+        player.SetSkillRepairPatchServer(playerData.GetRepairSkill());
     }
 
     // player sent updated special data from the ui
@@ -311,7 +374,8 @@ class PnvPlayerDataServer {
             return;
         }
 
-        int bonusXP = CalculateBonusXP(playerData.special.intelligence, baseXP);
+        int bonusXP = CalculateBonusXP(playerData.Sp(PnvPerks.INT), baseXP);
+        bonusXP += (baseXP * playerData.perks.Rank("SwiftLearner")) / 10;
         playerData.playerXP += (baseXP + bonusXP);
         CheckForLevelUp(playerData);
         SavePlayerData(playerId, playerData);
@@ -346,6 +410,8 @@ class PnvPlayerDataServer {
 
             playerData.characterLevel++;
             playerData.AddSkillPoints();
+            if (playerData.characterLevel % PnvPerks.PERK_EVERY_LEVELS == 0)
+                playerData.perks.points++;
             requiredXP = CalculateXPForLevel(playerData.characterLevel + 1);
         }
     }
@@ -463,6 +529,13 @@ class PnvPlayerDataServer {
         if (JsonFileLoader<PnvServerPlayerData>.LoadFile(filePath, playerData, error))
         {
             PnvServerSkillSystemLogger.Log("Data loaded for player ID: " + playerId);
+            if (!playerData.perks)
+            {
+                // saved before perks existed: hand out the points the character's level already earned
+                playerData.perks = new PnvPerkData;
+                playerData.perks.points = playerData.characterLevel / PnvPerks.PERK_EVERY_LEVELS;
+            }
+            playerData.perks.EnsureValid();
             m_PlayerToPlayerData.Set(playerId, playerData);
         }
         else
@@ -529,14 +602,196 @@ class PnvPlayerDataServer {
         PnvServerSkillSystemLogger.Log(string.Format("Skill book: %1 %2 -> %3 for player: %4", skill, current, value, playerId));
         SendPlayerData(player);
 
-        PnvServerSpecialData sp = playerData.special;
-        int lockpick = Math.Min(s.Lockpicking + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100);
-        int explosives = Math.Min(s.Explosives + (2 * sp.perception) + Math.Ceil(sp.luck / 2.0), 100);
-        int repair = Math.Min(s.Repair + (2 * sp.intelligence) + Math.Ceil(sp.luck / 2.0), 100);
-        player.SetSkillPickLockPatchServer(lockpick);
-        player.SetSkillExplosivesPatchServer(explosives);
-        player.SetSkillRepairPatchServer(repair);
+        RefreshPatchedSkills(player, playerData);
         return true;
+    }
+
+    // player picked a perk on the perk screen; `choice` is the SPECIAL index for Intense Training
+    void PickPerk(PlayerIdentity identity, string perkId, int choice)
+    {
+        if (!identity)
+            return;
+        PlayerBase player = PlayerBase.Cast(identity.GetPlayer());
+        PnvServerPlayerData playerData = GetPlayerData(identity);
+        PnvPerkDef def = PnvPerks.Get(perkId);
+        if (!player || !playerData || !def)
+            return;
+
+        string playerId = identity.GetId();
+        if (playerData.perks.points <= 0)
+        {
+            PnvServerSkillSystemLogger.Log("Perk pick refused, no perk points. Player: " + playerId);
+            return;
+        }
+        PnvPerkSubject who = playerData.PerkSubject(player.IsMale());
+        string blocker = PnvPerks.Blocker(def, playerData.perks, who);
+        if (blocker != "")
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Perk pick refused (%1: %2). Player: %3", perkId, blocker, playerId));
+            return;
+        }
+        if (def.choosesSpecial)
+        {
+            if (choice < 0 || choice >= PnvPerks.SPECIAL_COUNT || who.trainable[choice] >= 10)
+            {
+                PnvServerSkillSystemLogger.Log(string.Format("Perk pick refused (%1: bad stat %2). Player: %3", perkId, choice, playerId));
+                return;
+            }
+            playerData.perks.trained[choice] = playerData.perks.trained[choice] + 1;
+        }
+
+        playerData.perks.points--;
+        playerData.perks.AddRank(perkId);
+        if (perkId == "HereAndNow")
+        {
+            playerData.playerXP = Math.Max(playerData.playerXP, CalculateXPForLevel(playerData.characterLevel + 1));
+            CheckForLevelUp(playerData);
+        }
+
+        SavePlayerData(playerId, playerData);
+        PnvServerSkillSystemLogger.Log(string.Format("Perk %1 rank %2 for player: %3", perkId, playerData.perks.Rank(perkId), playerId));
+        SendPlayerData(player);
+        RefreshPatchedSkills(player, playerData);
+    }
+
+    // perks that are never picked (Power Armor Training): dialogue and item grants; false if already owned
+    bool GrantPerk(PlayerBase player, string perkId)
+    {
+        if (!player)
+            return false;
+        PlayerIdentity identity = player.GetIdentity();
+        PnvServerPlayerData playerData = GetPlayerData(identity);
+        PnvPerkDef def = PnvPerks.Get(perkId);
+        if (!playerData || !def || playerData.perks.Rank(perkId) >= def.maxRank)
+            return false;
+
+        playerData.perks.AddRank(perkId);
+        SavePlayerData(identity.GetId(), playerData);
+        PnvServerSkillSystemLogger.Log(string.Format("Granted perk %1 to player: %2", perkId, identity.GetId()));
+        SendPlayerData(player);
+        RefreshPatchedSkills(player, playerData);
+        return true;
+    }
+
+    // a dialogue choice with a GRANT_PERK consequence was taken: re-check it against the server's own copy
+    // of that NPC's dialogue (NPC in reach, choice exists, skill and quest gates hold) before granting
+    void GrantPerkFromDialogue(PlayerIdentity identity, string dialogueId, int nodeId, int choiceIdx)
+    {
+        if (!identity || dialogueId == "")
+            return;
+        PlayerBase player = PlayerBase.Cast(identity.GetPlayer());
+        if (!player || !player.IsAlive())
+            return;
+        string playerId = identity.GetId();
+
+        if (!IsNearDialogueSource(player, dialogueId))
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Dialogue perk refused: no '%1' NPC in reach. Player: %2", dialogueId, playerId));
+            return;
+        }
+
+        array<ref DialogueNode> tree;
+        string npcName;
+        if (!DialogueJsonLoader.LoadTreeFromJson(dialogueId, tree, npcName) && !DialogueJsonLoader.LoadTreeFromConfig(dialogueId, tree, npcName))
+            return;
+        DialogueChoice choice = FindChoice(tree, nodeId, choiceIdx);
+        if (!choice)
+            return;
+
+        string perkId = "";
+        for (int i = 0; i < choice.consequences.Count(); i++)
+        {
+            DialogueConsequence c = choice.consequences[i];
+            if (c && c.type == DIALOGUE_CONSEQ_GRANT_PERK)
+                perkId = c.target;
+        }
+        if (perkId == "")
+            return;
+
+        PnvServerPlayerData playerData = GetPlayerData(identity);
+        if (!playerData)
+            return;
+        if (choice.requiredSkill != "" && choice.requiredSkillValue > 0 && playerData.GetSkill(choice.requiredSkill) < choice.requiredSkillValue)
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Dialogue perk refused: %1 below %2. Player: %3", choice.requiredSkill, choice.requiredSkillValue, playerId));
+            return;
+        }
+        if (!QuestConditionHolds(playerId, choice))
+        {
+            PnvServerSkillSystemLogger.Log(string.Format("Dialogue perk refused: quest condition on '%1' not met. Player: %2", choice.conditionTarget, playerId));
+            return;
+        }
+
+        GrantPerk(player, perkId);
+    }
+
+    protected bool IsNearDialogueSource(PlayerBase player, string dialogueId)
+    {
+        array<Object> objects = new array<Object>;
+        GetGame().GetObjectsAtPosition(player.GetPosition(), 6, objects, null);
+        foreach (Object obj : objects)
+        {
+            if (obj != player && DialogueManager.GetSourceDialogueId(obj) == dialogueId)
+                return true;
+        }
+        return false;
+    }
+
+    protected DialogueChoice FindChoice(array<ref DialogueNode> tree, int nodeId, int choiceIdx)
+    {
+        if (!tree)
+            return null;
+        for (int n = 0; n < tree.Count(); n++)
+        {
+            DialogueNode node = tree[n];
+            if (node && node.id == nodeId && choiceIdx >= 0 && choiceIdx < node.choices.Count())
+                return node.choices[choiceIdx];
+        }
+        return null;
+    }
+
+    protected bool QuestConditionHolds(string uid, DialogueChoice choice)
+    {
+        if (choice.conditionType == DLG_QCOND_NONE || choice.conditionTarget == "")
+            return true;
+        QuestDefJson def = QuestServer.GetDef(choice.conditionTarget);
+        QuestPlayerStateJson st = QuestServer.GetPlayerState(uid, false);
+        QuestProgressJson prog = null;
+        if (st)
+            prog = QuestServer.GetProgress(st, choice.conditionTarget, false);
+
+        if (choice.conditionType == DLG_QCOND_OFFERABLE)
+        {
+            if (prog || !def)
+                return false;
+            return QuestServer.ArePrereqsMet(uid, def);
+        }
+        if (choice.conditionType == DLG_QCOND_ACTIVE)
+        {
+            if (!prog)
+                return false;
+            return prog.completed == 0;
+        }
+        if (choice.conditionType == DLG_QCOND_READY_TURNIN)
+        {
+            if (!prog || !def || prog.completed != 0)
+                return false;
+            QuestObjectiveJson o = QuestServer.ObjectiveById(def, choice.conditionValue);
+            if (!o)
+                return false;
+            return QuestServer.IsObjectiveCurrent(def, prog, o);
+        }
+        return true;
+    }
+
+    bool HasPerk(PlayerBase player, string perkId)
+    {
+        if (!player)
+            return false;
+        PnvServerPlayerData playerData = GetPlayerData(player.GetIdentity());
+        if (!playerData)
+            return false;
+        return playerData.perks.Has(perkId);
     }
 
     private void SavePlayerData(string playerId, PnvServerPlayerData playerData)
@@ -609,3 +864,16 @@ class PnvServerPlayerCheck
         return player.PNV_IsClientCharacter();
     }
 }
+
+modded class PNV_PerkAccess
+{
+    override int Rank(PlayerBase player, string perkId)
+    {
+        if (!player)
+            return 0;
+        PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(player.GetIdentity());
+        if (!data || !data.perks)
+            return 0;
+        return data.perks.Rank(perkId);
+    }
+};

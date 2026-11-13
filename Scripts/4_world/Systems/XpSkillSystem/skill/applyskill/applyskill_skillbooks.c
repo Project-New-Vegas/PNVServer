@@ -5,14 +5,26 @@ modded class PNV_SkillBookHandler
 {
 	override void ReadServer(PlayerBase player, PNV_Gear_Book_Base book)
 	{
-		if (!GetGame().IsServer() || !player || !book || !book.PNV_IsSkillBook())
+		if (!GetGame().IsServer() || !player || !book)
+			return;
+
+		if (book.PNV_IsPerkBook())
+		{
+			if (PnvPlayerDataServer.GetInstance().GrantPerk(player, book.PNV_GetPerk()))
+				book.Delete();
+			return;
+		}
+		if (!book.PNV_IsSkillBook())
 			return;
 
 		PnvServerConfigModel cfg = PnvServerConfig.GetConfig();
 		if (!cfg.skillBooksEnabled)
 			return;
 
-		if (PnvPlayerDataServer.GetInstance().AddSkillFromBook(player, book.PNV_GetSkill(), cfg.skillBookPoints))
+		int points = cfg.skillBookPoints;
+		if (PNV_PerkAccess.Get().Has(player, "Comprehension"))
+			points++;
+		if (PnvPlayerDataServer.GetInstance().AddSkillFromBook(player, book.PNV_GetSkill(), points))
 			book.Delete();
 	}
 };

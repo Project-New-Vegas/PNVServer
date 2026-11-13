@@ -10,7 +10,9 @@ modded class RadTrigger
         if (!playerData)
             return 0;
 
-        int resistencePercent = (playerData.special.endurance - 1 ) * 4;
+        int resistencePercent = (playerData.Sp(PnvPerks.END) - 1 ) * 4;
+        if (playerData.perks.Has("RadResistance"))
+            resistencePercent += 25;
         return resistencePercent;
     }
 }
@@ -30,7 +32,7 @@ modded class BloodRegenMdfr: ModifierBase
 			super.OnTick(player, deltaT);
 			return;
 		}
-		int endurance = data.special.endurance;
+		int endurance = data.Sp(PnvPerks.END);
 
 		if(endurance >= 9)
 		{
@@ -80,7 +82,7 @@ modded class HealthRegenMdfr: ModifierBase
 				super.OnTick(player, deltaT);
 				return;
 			}
-			int endurance = data.special.endurance;
+			int endurance = data.Sp(PnvPerks.END);
 
 			if(endurance >= 9)
 			{
@@ -181,7 +183,7 @@ modded class PlayerBase
         PnvServerPlayerData data = PnvPlayerDataServer.GetInstance().GetPlayerData(GetIdentity());
         if (!data)
             return 1.0;
-        float endurance = Math.Clamp(data.special.endurance, 1, 10);
+        float endurance = Math.Clamp(data.Sp(PnvPerks.END), 1, 10);
         return 100.0 / (100.0 + endurance * 20.0);
     }
 

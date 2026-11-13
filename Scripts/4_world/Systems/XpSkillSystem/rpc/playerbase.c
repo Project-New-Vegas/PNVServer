@@ -32,6 +32,28 @@ modded class PlayerBase
                 LoadPNVValues();
                 break;
             }
+			case PNV_SERVER_PERK_PICK_TYPE:
+            {
+                Param2<string, int> perkParams;
+                if (!ctx.Read(perkParams) || !sender)
+                {
+                    return;
+                }
+
+                PnvPlayerDataServer.GetInstance().PickPerk(sender, perkParams.param1, perkParams.param2);
+                break;
+            }
+			case PNV_SERVER_DIALOGUE_GRANT_PERK_TYPE:
+            {
+                Param3<string, int, int> grantParams;
+                if (!ctx.Read(grantParams) || !sender)
+                {
+                    return;
+                }
+
+                PnvPlayerDataServer.GetInstance().GrantPerkFromDialogue(sender, grantParams.param1, grantParams.param2, grantParams.param3);
+                break;
+            }
         }
     }
 }

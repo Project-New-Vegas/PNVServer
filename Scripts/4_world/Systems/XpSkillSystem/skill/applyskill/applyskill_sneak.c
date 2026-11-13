@@ -53,7 +53,7 @@ class PnvSneakConfig
         if (!player)
             return 1.0;
 
-        if (!IsStealthSpeed(GetMoveIdx(player)))
+        if (!IsStealthSpeed(GetMoveIdx(player)) && !PNV_PerkAccess.Get().Has(player, "SilentRunning"))
             return 1.0;
 
         PlayerIdentity identity = player.GetIdentity();

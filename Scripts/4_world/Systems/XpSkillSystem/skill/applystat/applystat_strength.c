@@ -21,7 +21,7 @@ modded class StaminaHandler
 		if (!data || !data.special)
 			return 0;
 
-		return data.special.strength;
+		return data.Sp(PnvPerks.STR);
 	}
 
 	override float GetStaminaCap()
@@ -42,6 +42,8 @@ modded class StaminaHandler
 		// --- Load penalty scaling ---
 		float loadPenaltyFactor = 1.0 - pnv_str * 0.0667;
 		loadPenaltyFactor = Math.Clamp(loadPenaltyFactor, 0.333, 1.0);
+		if (PNV_PerkAccess.Get().Has(m_Player, "StrongBack"))
+			loadPenaltyFactor *= 0.75;
 
 		// --- Vanilla thresholds ---
 		const float STAMINA_WEIGHT_LIMIT_THRESHOLD = 6000.0;
