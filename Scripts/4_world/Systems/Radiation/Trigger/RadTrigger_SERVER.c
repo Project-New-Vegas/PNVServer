@@ -588,3 +588,62 @@ modded class RadTrigger extends Trigger
 		}
 	//---------------------------------------//
 };
+
+// the Pip-Boy RAD page: the same clothing rule as CheckProtection, without its side effects
+modded class PNV_PipboyServerHooks
+{
+	override float ClothingProtection(PlayerBase player)
+	{
+		RadClothConfig cfg = GetDayZGame().GetNYRadClothConfig();
+		if (!cfg || !cfg.RadClothAll)
+			return 0;
+		array<string> slots = new array<string>;
+		slots.Insert("Mask");
+		if (!GetNYRadConfig().GasMaskOnly)
+		{
+			slots.Insert("Headgear");
+			slots.Insert("Body");
+			slots.Insert("Legs");
+			slots.Insert("Eyewear");
+			slots.Insert("Feet");
+			slots.Insert("Gloves");
+			slots.Insert("Vest");
+			slots.Insert("Back");
+		}
+		float total = 0;
+		foreach (string slot : slots)
+		{
+			Clothing c = Clothing.Cast(player.FindAttachmentBySlotName(slot));
+			if (!c)
+				continue;
+			if (slot == "Mask" && c.IsGasMask())
+			{
+				MaskBase gas = MaskBase.Cast(c);
+				if (gas && !gas.HasValidFilter())
+					continue;
+			}
+			total += ItemProtection(c, cfg);
+		}
+		return Math.Min(total, 100);
+	}
+
+	protected float ItemProtection(Clothing c, RadClothConfig cfg)
+	{
+		for (int i = 0; i < cfg.RadClothAll.Count(); i++)
+		{
+			if (!c.IsKindOf(cfg.RadClothAll.Get(i).clothName))
+				continue;
+			float p = cfg.RadClothAll.Get(i).protection;
+			switch (c.GetHealthLevel())
+			{
+				case 0: return p;
+				case 1: return p * GetNYRadConfig().wornProtection / 100;
+				case 2: return p * GetNYRadConfig().damagedProtection / 100;
+				case 3: return p * GetNYRadConfig().badlyDamagedProtection / 100;
+			}
+			return 0;
+		}
+		return 0;
+	}
+
+}
