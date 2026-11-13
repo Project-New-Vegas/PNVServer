@@ -15,6 +15,27 @@ class PnvServerSkillData
     int Barter;
     int Speech;
     int skillPoints;
+
+    int ByName(string skill)
+    {
+        switch (skill)
+        {
+            case "EnergyWeapons": return EnergyWeapons;
+            case "Explosives": return Explosives;
+            case "Guns": return Guns;
+            case "Lockpicking": return Lockpicking;
+            case "Medicine": return Medicine;
+            case "MeleeWeapons": return MeleeWeapons;
+            case "Repair": return Repair;
+            case "Science": return Science;
+            case "Survival": return Survival;
+            case "Unarmed": return Unarmed;
+            case "Sneak": return Sneak;
+            case "Barter": return Barter;
+            case "Speech": return Speech;
+        }
+        return 0;
+    }
 }
 
 // note: needs to be the same on the client
@@ -28,6 +49,31 @@ class PnvServerSpecialData
     int agility         = 5;
     int luck            = 5;
     int specialPoints   = 5;
+
+    static bool InRange(int value)
+    {
+        return value >= 1 && value <= 10;
+    }
+
+    bool AllInRange()
+    {
+        return InRange(strength) && InRange(perception) && InRange(endurance) && InRange(charisma) && InRange(intelligence) && InRange(agility) && InRange(luck);
+    }
+
+    // a hand-edited or old save: pull every stat back into 1..10; true when something changed
+    bool ClampStats()
+    {
+        bool changed = !AllInRange() || specialPoints < 0;
+        strength = Math.Clamp(strength, 1, 10);
+        perception = Math.Clamp(perception, 1, 10);
+        endurance = Math.Clamp(endurance, 1, 10);
+        charisma = Math.Clamp(charisma, 1, 10);
+        intelligence = Math.Clamp(intelligence, 1, 10);
+        agility = Math.Clamp(agility, 1, 10);
+        luck = Math.Clamp(luck, 1, 10);
+        specialPoints = Math.Max(specialPoints, 0);
+        return changed;
+    }
 }
 
 // note: needs to be the same on the client
@@ -52,7 +98,7 @@ class PnvServerPlayerData
     void AddSkillPoints()
     {
         int baseSkillPoints = 10;
-        skills.skillPoints += baseSkillPoints + special.intelligence + perks.trained[PnvPerks.INT] + 2 * perks.Rank("Educated");
+        skills.skillPoints += baseSkillPoints + Math.Min(special.intelligence + perks.trained[PnvPerks.INT], 10) + 2 * perks.Rank("Educated");
     }
 
     int GetBaseSpecial(int stat)
@@ -237,6 +283,17 @@ class PnvPlayerDataServer {
             sum += skillData.Sneak;
             sum += skillData.Barter;
             sum += skillData.Speech;
+        // every change must be a raise, and no skill may go past 100 in game (the skill screen's own limits)
+        array<string> names = {"Barter", "EnergyWeapons", "Explosives", "Guns", "Lockpicking", "Medicine", "MeleeWeapons", "Repair", "Science", "Sneak", "Speech", "Survival", "Unarmed"};
+        foreach (string skillName : names)
+        {
+            int delta = skillData.ByName(skillName);
+            if (delta < 0 || (delta > 0 && playerData.GetSkill(skillName) + delta > 100))
+            {
+                PnvServerSkillSystemLogger.Log(string.Format("Cannot update skills. %1 change %2 is negative or goes past 100. Player: %3", skillName, delta, playerId));
+                return;
+            }
+        }
         if (sum > currentSkillData.skillPoints)
         {
             PnvServerSkillSystemLogger.Log("Cannot update skills. Sum changes is larger than remaining skillPoints. Player: " + playerId);
@@ -323,6 +380,11 @@ class PnvPlayerDataServer {
             toBeStatPoints += specialData.intelligence;
             toBeStatPoints += specialData.agility;
             toBeStatPoints += specialData.luck;
+        if (!specialData.AllInRange())
+        {
+            PnvServerSkillSystemLogger.Log("Stat selection is not valid. A stat is outside 1..10, player: " + playerId);
+            return;
+        }
         if (statPoints != toBeStatPoints)
         {
             PnvServerSkillSystemLogger.Log(string.Format("Stat selection is not valid. Initial points: %1, Selected points: %2, player: %3", statPoints, toBeStatPoints, playerId));
@@ -536,6 +598,10 @@ class PnvPlayerDataServer {
                 playerData.perks.points = playerData.characterLevel / PnvPerks.PERK_EVERY_LEVELS;
             }
             playerData.perks.EnsureValid();
+            if (!playerData.special)
+                playerData.special = new PnvServerSpecialData;
+            if (playerData.special.ClampStats())
+                PnvServerSkillSystemLogger.Log("S.P.E.C.I.A.L. outside 1..10 in the save, clamped for player ID: " + playerId);
             m_PlayerToPlayerData.Set(playerId, playerData);
         }
         else
