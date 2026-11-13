@@ -17,6 +17,23 @@ modded class RadTrigger
     }
 }
 
+// the Pip-Boy RAD page shows the same Endurance + perk resistance
+modded class PNV_PipboyServerHooks
+{
+    override int RadResistPercent(PlayerBase player)
+    {
+        if (!player || !player.GetIdentity())
+            return 0;
+        PnvServerPlayerData playerData = PnvPlayerDataServer.GetInstance().GetPlayerData(player.GetIdentity());
+        if (!playerData)
+            return 0;
+        int resistencePercent = (playerData.Sp(PnvPerks.END) - 1) * 4;
+        if (playerData.perks.Has("RadResistance"))
+            resistencePercent += 25;
+        return resistencePercent;
+    }
+}
+
 //Healing speed
 modded class BloodRegenMdfr: ModifierBase
 {
