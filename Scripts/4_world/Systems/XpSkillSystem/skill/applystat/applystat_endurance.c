@@ -20,6 +20,13 @@ modded class RadTrigger
 // the Pip-Boy RAD page shows the same Endurance + perk resistance
 modded class PNV_PipboyServerHooks
 {
+    // location discovery XP (PNV_Locations)
+    override void AddXP(PlayerBase player, int amount)
+    {
+        if (player && amount > 0)
+            PnvPlayerDataServer.GetInstance().AddXP(player, amount);
+    }
+
     override int RadResistPercent(PlayerBase player)
     {
         if (!player || !player.GetIdentity())

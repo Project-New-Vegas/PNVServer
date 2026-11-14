@@ -393,6 +393,11 @@ class QuestServer
                 if (r.target != "")
                     TradeMerchantState.UnlockTier(uid, r.target, r.value);
             }
+            else if (r.type == QUEST_REWARD_REVEAL_LOCATION)
+            {
+                if (r.target != "")
+                    PNV_Locations.Reveal(player, r.target);
+            }
         }
     }
 
@@ -766,9 +771,23 @@ class QuestServer
     {
         if (!player)
             return false;
+        float tx = 0, tz = 0;
+        // "loc:<id>": a place from Locations/locations.json; count 0 = that location's own radius
+        if (posStr.IndexOf("loc:") == 0)
+        {
+            PNV_LocationJson loc = PNV_Locations.FromTarget(posStr);
+            if (!loc)
+                return false;
+            vector lp = PNV_Locations.Pos(loc);
+            if (radius <= 0)
+                radius = loc.radius;
+            vector here = player.GetPosition();
+            float ldx = here[0] - lp[0];
+            float ldz = here[2] - lp[2];
+            return Math.Sqrt(ldx * ldx + ldz * ldz) <= radius;
+        }
         TStringArray parts = new TStringArray;
         posStr.Split(" ", parts);
-        float tx = 0, tz = 0;
         if (parts.Count() >= 3)
         {
             tx = parts.Get(0).ToFloat();
@@ -856,6 +875,24 @@ class QuestServer
                     vr.target = req.target;
                     vr.label = req.label;
                     vr.count = req.count;
+                    // the client measures LOCATION objectives itself and has no location list: give it the place's
+                    // coordinates (and its radius when count is 0)
+                    if (req.type == QUEST_REQ_LOCATION)
+                    {
+                        PNV_LocationJson vloc = PNV_Locations.FromTarget(req.target);
+                        if (vloc)
+                        {
+                            vector vp = PNV_Locations.Pos(vloc);
+                            float vx = vp[0];
+                            float vz = vp[2];
+                            vr.target = vx.ToString() + " " + vz.ToString();
+                            if (vr.count <= 0)
+                            {
+                                int vradius = vloc.radius;
+                                vr.count = vradius;
+                            }
+                        }
+                    }
                     if (req.type == QUEST_REQ_KILL)
                         vr.progress = KillGet(prog, o.index, ri);
                     vo.requirements.Insert(vr);
