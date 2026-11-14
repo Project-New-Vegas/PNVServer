@@ -49,7 +49,8 @@ modded class RadTrigger extends Trigger
 
 					// the radiation cloud around the player (the bombing event's client effect), upstream
 					// behaviour for zones and wrecks; creature fields opt out (SetEntryCloud(false))
-					if(GetNYRadConfig().enableParticlesRadZones && GetEntryCloud())
+					// only living, connected players: a body or bot has no identity, and a null recipient broadcasts the cloud to every client
+					if(GetNYRadConfig().enableParticlesRadZones && GetEntryCloud() && playerInsider.IsAlive() && playerInsider.GetIdentity())
 						GetGame().RPCSingleParam(playerInsider, LATE_VFX_2, NULL, true, playerInsider.GetIdentity() );
 				}
 

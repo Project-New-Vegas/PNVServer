@@ -397,7 +397,8 @@ modded class PlayerBase
 			if(safeZoneEFX == true)
 			{
 				safeZoneEFX = false;
-				GetGame().RPCSingleParam(this, LATE_VFX_2, NULL, true, this.GetIdentity() );
+				if (IsAlive() && GetIdentity())
+					GetGame().RPCSingleParam(this, LATE_VFX_2, NULL, true, this.GetIdentity() );
 			}
 		}
 

@@ -942,4 +942,12 @@ modded class PNV_PerkAccess
             return 0;
         return data.perks.Rank(perkId);
     }
+
+    // server owners can drop the Power Armor Training requirement (powerArmorTrainingRequired in XpSkillSystem_V001.json)
+    override bool CanWearPowerArmor(PlayerBase player)
+    {
+        if (!PnvServerConfig.GetConfig().powerArmorTrainingRequired)
+            return true;
+        return super.CanWearPowerArmor(player);
+    }
 };

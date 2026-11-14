@@ -26,12 +26,11 @@ class PnvServerConfigModel
     int maxCharacterLevel = 0;
     // if true, enables the perception skill system that alerts players to nearby dangers
     bool perceptionEnabled = true;
-    // if true, incoming firearm/melee damage is scaled by 100 / (100 + 20 x Endurance)
-    // (the Fallout Endurance hit-point bonus). false = vanilla damage for everyone.
-    bool enduranceExtraHealthEnabled = true;
     // Fallout skill books: reading one adds skillBookPoints to its raw skill (3 = New Vegas, 1 = Fallout 3)
     bool skillBooksEnabled = true;
     int skillBookPoints = 3;
+    // false = anyone can wear power armor; true = it needs the Power Armor Training perk (Fallout rules)
+    bool powerArmorTrainingRequired = true;
 }
 
 class PnvServerConfig
